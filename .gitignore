@@ -1,0 +1,45 @@
+# Python environments and generated output
+.venv/
+__pycache__/
+*.py[cod]
+*.egg-info/
+.pytest_cache/
+.ruff_cache/
+.mypy_cache/
+.coverage
+htmlcov/
+build/
+dist/
+
+# Web dependencies and build output
+node_modules/
+web/dist/
+*.tsbuildinfo
+
+# Credentials and local configuration
+.env
+.env.*
+!.env.example
+*.pem
+*.key
+.wakatime.cfg
+
+# Large experiment data stays local
+artifacts/*
+!artifacts/README.md
+checkpoints/
+datasets/
+runs/
+wandb/
+*.pt
+*.pth
+*.onnx
+*.ckpt
+*.mp4
+*.avi
+
+# Machine-specific files
+.DS_Store
+Thumbs.db
+*.log
+*.local

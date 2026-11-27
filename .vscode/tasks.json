@@ -1,0 +1,67 @@
+{
+  "version": "2.0.0",
+  "tasks": [
+    {
+      "label": "Python: install environment",
+      "type": "process",
+      "command": "uv",
+      "args": ["sync", "--locked", "--extra", "ml"],
+      "problemMatcher": []
+    },
+    {
+      "label": "Python: environment check",
+      "type": "process",
+      "command": "uv",
+      "args": ["run", "hover-school", "doctor", "--require-ml"],
+      "problemMatcher": []
+    },
+    {
+      "label": "Python: lint",
+      "type": "process",
+      "command": "uv",
+      "args": ["run", "ruff", "check", "."],
+      "problemMatcher": [],
+      "group": "test"
+    },
+    {
+      "label": "Python: format check",
+      "type": "process",
+      "command": "uv",
+      "args": ["run", "ruff", "format", "--check", "."],
+      "problemMatcher": []
+    },
+    {
+      "label": "Web: install dependencies",
+      "type": "shell",
+      "command": "npm",
+      "args": ["ci"],
+      "options": { "cwd": "${workspaceFolder}/web" },
+      "problemMatcher": []
+    },
+    {
+      "label": "Web: start dev server",
+      "type": "shell",
+      "command": "npm",
+      "args": ["run", "dev"],
+      "options": { "cwd": "${workspaceFolder}/web" },
+      "problemMatcher": [],
+      "presentation": { "reveal": "always", "panel": "dedicated" }
+    },
+    {
+      "label": "Web: build",
+      "type": "shell",
+      "command": "npm",
+      "args": ["run", "build"],
+      "options": { "cwd": "${workspaceFolder}/web" },
+      "problemMatcher": [],
+      "group": "build"
+    },
+    {
+      "label": "Check everything",
+      "dependsOn": ["Python: lint", "Python: format check", "Python: environment check", "Web: build"],
+      "dependsOrder": "sequence",
+      "problemMatcher": [],
+      "group": { "kind": "test", "isDefault": true }
+    }
+  ]
+}

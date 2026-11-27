@@ -1,0 +1,15 @@
+{
+  "version": "0.2.0",
+  "configurations": [
+    {
+      "name": "Hover School: check Python and ML",
+      "type": "debugpy",
+      "request": "launch",
+      "module": "hover_school",
+      "args": ["doctor", "--require-ml"],
+      "console": "integratedTerminal",
+      "cwd": "${workspaceFolder}",
+      "justMyCode": true
+    }
+  ]
+}
