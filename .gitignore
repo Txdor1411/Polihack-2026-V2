@@ -43,3 +43,21 @@ wandb/
 Thumbs.db
 *.log
 *.local
+
+# Unity source is Assets + Packages + ProjectSettings; caches/builds stay local.
+unity/**/[Ll]ibrary/
+unity/**/[Tt]emp/
+unity/**/[Oo]bj/
+unity/**/[Ll]ogs/
+unity/**/[Uu]ser[Ss]ettings/
+unity/**/[Bb]uilds/
+unity/**/[Mm]emoryCaptures/
+unity/**/[Rr]ecordings/
+unity/**/.vs/
+unity/**/*.csproj
+unity/**/*.sln
+unity/**/*.slnx
+unity/**/.vsconfig
+unity/**/*.pidb
+unity/**/*.pdb
+unity/**/*.mdb

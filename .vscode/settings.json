@@ -4,6 +4,7 @@
   "python.analysis.extraPaths": ["${workspaceFolder}/src"],
   "editor.formatOnSave": true,
   "files.eol": "\n",
+  "dotnet.defaultSolution": "unity/HoverSchool/HoverSchool.sln",
   "[python]": {
     "editor.defaultFormatter": "charliermarsh.ruff",
     "editor.codeActionsOnSave": {
@@ -15,11 +16,18 @@
     "**/.venv": true,
     "**/node_modules": true,
     "**/artifacts": true,
-    "**/web/dist": true
+    "**/web/dist": true,
+    "**/Library": true,
+    "**/Temp": true,
+    "**/Logs": true,
+    "**/UserSettings": true
   },
   "files.watcherExclude": {
     "**/.venv/**": true,
     "**/node_modules/**": true,
-    "**/artifacts/**": true
+    "**/artifacts/**": true,
+    "**/Library/**": true,
+    "**/Temp/**": true,
+    "**/Logs/**": true
   }
 }

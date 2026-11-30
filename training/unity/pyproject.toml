@@ -1,0 +1,28 @@
+[project]
+name = "hover-school-unity-training"
+version = "0.1.0"
+description = "Isolated Unity ML-Agents trainer for Hover School"
+requires-python = "==3.10.12"
+dependencies = [
+    "mlagents==1.1.0",
+    "mlagents-envs==1.1.0",
+    "numpy==1.23.5",
+    "torch==2.5.1",
+    "protobuf==3.20.3",
+    "setuptools<81",
+]
+
+[tool.uv]
+package = false
+
+[[tool.uv.index]]
+name = "pytorch-cpu"
+url = "https://download.pytorch.org/whl/cpu"
+explicit = true
+
+[tool.uv.sources]
+torch = [{ index = "pytorch-cpu", marker = "sys_platform == 'win32' or sys_platform == 'linux'" }]
+
+[tool.ruff]
+target-version = "py310"
+line-length = 100

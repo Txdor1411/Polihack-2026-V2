@@ -6,11 +6,14 @@
 - [x] ML dependency smoke check.
 - [x] TypeScript web scaffold with a reproducible build.
 - [x] VS Code run/debug tasks and repository checks.
+- [x] Unity project and independently locked ML-Agents trainer environment.
+- [x] Conventional full-hover baseline and six-direction push UI, with 51 passing physics/controller checks.
 
 ## Next
 
 - [ ] Capture the [technical brief](technical-brief.md).
-- [ ] Implement one environment and a baseline controller.
+- [ ] Add the quadcopter ML-Agents environment using agreed observations, actions, reward and evaluation criteria.
+- [ ] Install Unity Web Build Support and test the browser inference route.
 - [ ] Run a small learning experiment and save its configuration/checkpoints.
 - [ ] Evaluate held-out initial conditions separately from training.
 - [ ] Connect a real policy to the browser and validate the control loop.

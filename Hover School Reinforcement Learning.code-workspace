@@ -1,4 +1,7 @@
 {
-  "folders": [{ "name": "Hover School — Reinforcement Learning", "path": "." }],
+  "folders": [
+    { "name": "Hover School — Reinforcement Learning", "path": "." },
+    { "name": "ML-Agents trainer (Python 3.10)", "path": "training/unity" }
+  ],
   "settings": {}
 }

@@ -4,7 +4,9 @@
 
 An in-progress quadcopter project exploring reinforcement learning in simulation, an interactive browser demo, and a custom physical aircraft. The goal is to make the learning visible: compare checkpoints, challenge a policy, and explain the failures that led to improvements.
 
-**Current stage:** development environment and project scaffold. No flight policy has been trained, and no sim-to-real result is claimed. The simulator, observation/action spaces, and learning algorithm are still to be specified.
+**Current stage:** Unity + ML-Agents infrastructure with a small connection-check scene, an isolated Python trainer, and the existing web scaffold. No flight policy has been trained, and no sim-to-real result is claimed. The quadcopter's dynamics, observations, actions, and learning design still need to be specified.
+
+The **F450 hover lab** uses the owner's printed-arm geometry and an estimated 0.80 kg aircraft with four thrust points. Press Play to hold a position, then use the push buttons to test recovery in any direction. Start with [the hover lab guide](docs/hover-lab.md). All 51 physics/controller checks pass. The [mass/thrust estimate](hardware/f450-estimate.md) distinguishes published reference data from unmeasured parameters. This conventional baseline is not a trained RL policy.
 
 ## Get started
 
@@ -19,7 +21,22 @@ npm --prefix web run dev
 
 The web scaffold is available at `http://localhost:5173`. It is a starting page, not a flight simulator. The Vite server is bound to the local machine by default.
 
-Open `Hover School Reinforcement Learning.code-workspace` in VS Code. The workspace selects `.venv`, recommends the Python and Ruff extensions, and includes tasks for setup, environment checks, formatting, and the web development server. Press **F5** to run the Python environment diagnostic.
+Open `Hover School Reinforcement Learning.code-workspace` in VS Code. It separates the main Python 3.12 environment from the ML-Agents Python 3.10 environment and includes Unity, trainer, TensorBoard, and web tasks. Press **F5** to run the main Python environment diagnostic.
+
+## Unity + ML-Agents
+
+Install Unity **6000.6.11f1** through Unity Hub. Open `unity/HoverSchool`, or use the **Unity: open project** task. The committed project pins `com.unity.ml-agents` **4.0.3**. The trainer has its own Python **3.10.12** environment and lockfile; do not install it into the root `.venv`.
+
+From the repository root on Windows, close this project's Unity Editor before the command-line build:
+
+```powershell
+uv sync --project training/unity --locked
+powershell -NoProfile -ExecutionPolicy Bypass -File scripts/unity.ps1 -Action Build
+uv run --project training/unity --locked python training/unity/check_connection.py --env artifacts/unity/build/ConnectionCheck.exe
+uv run --project training/unity --locked mlagents-learn configs/unity/connection-check.yaml --env=artifacts/unity/build/ConnectionCheck.exe --run-id=connection-001 --results-dir=artifacts/unity/results --no-graphics --torch-device=cpu --seed=42
+```
+
+Use a new run ID each time. This scene teaches a sphere to approach a target on one axis to verify the training pipeline. It is **not the quadcopter environment**. See [the Unity setup guide](docs/unity-setup.md) for Editor training, exported models, the integration map, and verification results.
 
 ## Development checks
 
@@ -30,7 +47,7 @@ uv run hover-school doctor --require-ml
 npm --prefix web run build
 ```
 
-GitHub Actions runs these checks on pushes and pull requests. Dependency versions are recorded in `uv.lock` and `web/package-lock.json`.
+GitHub Actions runs these checks plus a separate locked ML-Agents trainer import check. It does not build Unity or exercise the Unity/Python bridge; those checks require a licensed Editor and are run locally. Dependency versions are recorded in both Python lockfiles, `web/package-lock.json`, and Unity's `Packages/packages-lock.json`.
 
 ## What is included
 
@@ -38,10 +55,12 @@ GitHub Actions runs these checks on pushes and pull requests. Dependency version
 |---|---|
 | `src/hover_school/` | Installable Python package and environment diagnostic |
 | `web/` | Vite + TypeScript starting point for the interactive demo |
-| `configs/` | Future training and evaluation configuration |
+| `unity/HoverSchool/` | Unity project, diagnostic agent, scene and build helpers |
+| `training/unity/` | Separate Python 3.10 trainer and connection check |
+| `configs/unity/` | Small PPO diagnostic configuration; flight config pending |
 | `hardware/` | Physical aircraft interface and validation notes |
 | `artifacts/` | Local runs and checkpoints, excluded from Git |
-| `docs/technical-brief.md` | The open observation/action and simulator contract |
+| `docs/technical-brief.md` | The open flight observation/action and dynamics contract |
 | `docs/roadmap.md` | Milestones and the first implementation tasks |
 | `.vscode/` | Editor, task, and debugger configuration |
 
@@ -49,7 +68,7 @@ GitHub Actions runs these checks on pushes and pull requests. Dependency version
 
 The optional `ml` dependency set provides NumPy, Gymnasium, PyTorch, and Matplotlib. PyTorch uses the CPU wheel index on Windows and Linux for a lightweight, consistent starting environment. CUDA training is not configured. Choose and lock a GPU setup once the actual training workload and target machine are known.
 
-Installing these libraries does not select a reinforcement-learning algorithm or a physics simulator. Those decisions belong in the [technical brief](docs/technical-brief.md).
+The root environment remains useful for analysis and other Python work. Unity supplies the simulation, while `training/unity` runs the compatible ML-Agents trainer. CPU training is configured for the diagnostic. A future GPU environment should be separately locked and verified on its target machine. Flight-specific decisions belong in the [technical brief](docs/technical-brief.md).
 
 ## The intended experience
 

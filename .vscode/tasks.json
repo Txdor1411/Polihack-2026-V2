@@ -58,10 +58,78 @@
     },
     {
       "label": "Check everything",
-      "dependsOn": ["Python: lint", "Python: format check", "Python: environment check", "Web: build"],
+      "dependsOn": ["Python: lint", "Python: format check", "Python: environment check", "ML-Agents: trainer import check", "Web: build"],
       "dependsOrder": "sequence",
       "problemMatcher": [],
       "group": { "kind": "test", "isDefault": true }
+    },
+    {
+      "label": "ML-Agents: install environment",
+      "type": "process",
+      "command": "uv",
+      "args": ["sync", "--project", "training/unity", "--locked"],
+      "problemMatcher": []
+    },
+    {
+      "label": "ML-Agents: trainer import check",
+      "type": "process",
+      "command": "uv",
+      "args": ["run", "--project", "training/unity", "--locked", "mlagents-learn", "--help"],
+      "problemMatcher": []
+    },
+    {
+      "label": "Unity: open project",
+      "type": "process",
+      "command": "powershell",
+      "args": ["-NoProfile", "-ExecutionPolicy", "Bypass", "-File", "scripts/unity.ps1", "-Action", "Open"],
+      "problemMatcher": []
+    },
+    {
+      "label": "Unity: build connection check (close Editor first)",
+      "type": "process",
+      "command": "powershell",
+      "args": ["-NoProfile", "-ExecutionPolicy", "Bypass", "-File", "scripts/unity.ps1", "-Action", "Build"],
+      "problemMatcher": [],
+      "group": "build"
+    },
+    {
+      "label": "ML-Agents: check Unity connection",
+      "type": "process",
+      "command": "uv",
+      "args": ["run", "--project", "training/unity", "--locked", "python", "training/unity/check_connection.py", "--env", "artifacts/unity/build/ConnectionCheck.exe", "--output", "artifacts/unity/connection-check.json"],
+      "problemMatcher": []
+    },
+    {
+      "label": "ML-Agents: train diagnostic build",
+      "type": "process",
+      "command": "uv",
+      "args": ["run", "--project", "training/unity", "--locked", "mlagents-learn", "configs/unity/connection-check.yaml", "--env=artifacts/unity/build/ConnectionCheck.exe", "--run-id=${input:unityRunId}", "--results-dir=artifacts/unity/results", "--no-graphics", "--torch-device=cpu", "--seed=42"],
+      "problemMatcher": [],
+      "presentation": { "reveal": "always", "panel": "dedicated" }
+    },
+    {
+      "label": "ML-Agents: train in Editor (then press Play)",
+      "type": "process",
+      "command": "uv",
+      "args": ["run", "--project", "training/unity", "--locked", "mlagents-learn", "configs/unity/connection-check.yaml", "--run-id=${input:unityRunId}", "--results-dir=artifacts/unity/results", "--torch-device=cpu", "--seed=42"],
+      "problemMatcher": [],
+      "presentation": { "reveal": "always", "panel": "dedicated" }
+    },
+    {
+      "label": "ML-Agents: TensorBoard",
+      "type": "process",
+      "command": "uv",
+      "args": ["run", "--project", "training/unity", "--locked", "tensorboard", "--logdir", "artifacts/unity/results", "--host", "127.0.0.1"],
+      "problemMatcher": [],
+      "presentation": { "reveal": "always", "panel": "dedicated" }
+    }
+  ],
+  "inputs": [
+    {
+      "id": "unityRunId",
+      "type": "promptString",
+      "description": "New ML-Agents run name (use a different name for each run)",
+      "default": "connection-001"
     }
   ]
 }
