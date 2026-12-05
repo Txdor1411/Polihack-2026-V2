@@ -1074,7 +1074,7 @@ window.MapFX = {
     const dem = makeDem(cfg.dem), sats = makeSat(cfg);
 
     try {                                       // 1. solul
-      ground = groundService(map, cfg, dem, sats.sat, cfg.fx.tilePx || (window.devicePixelRatio > 1.4 ? 1024 : 512));
+      ground = groundService(map, cfg, dem, sats.sat, cfg.fx.tilePx || (map.getPixelRatio() > 1.4 ? 1024 : 512));
       if (ground) {
         if (!protocolFor) maplibregl.addProtocol('fxground', (params, abort) => protocolFor(params, abort));
         protocolFor = async (params, abort) => {

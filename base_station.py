@@ -1,6 +1,7 @@
 """Statia de baza: primeste pachete (UDP sau port serial), arata harta si alertele in browser.
 Doar biblioteca standard.   python base_station.py [--video http://IP_PI:8080/stream] [--serial COM5]"""
 import argparse
+import gzip
 import html
 import json
 import math
@@ -647,7 +648,7 @@ function initMap(){
   'fog-ground-blend':0.5,'horizon-fog-blend':0.75,'sky-horizon-blend':0.85,'atmosphere-blend':0.5}};
  if(CFG.vector.glyphs)style.glyphs=CFG.vector.glyphs;
  try{map=new maplibregl.Map({container:'map',center:CFG.center,zoom:12,maxPitch:80,attributionControl:false,style,
-   canvasContextAttributes:{antialias:true}});   // margini netede la copaci si cladiri
+   pixelRatio:Math.min(devicePixelRatio,1.25),canvasContextAttributes:{antialias:true}});
  }catch(e){mapFail("This browser can't draw the map (WebGL). Alerts still work in the panel.");return;}
  // Controalele MapLibre stau in zona libera dintre panouri, nu in colturile hartii (acolo ar ajunge sub panouri).
  note('Loading the Map','Drones and alerts already update in the panels.');
@@ -666,7 +667,7 @@ function initMap(){
  // cand se misca camera. Daca relieful se incarca dupa ce camera s-a oprit, ele raman ascunse: o cerem din nou la fiecare
  // tigla de relief sosita. (Camp intern al MapLibre 5.24; daca dispare intr-o versiune noua, linia nu mai face nimic.)
  map.on('data',e=>{if(e.sourceId==='dem'&&e.tile){const f=map.painter&&map.painter.terrainFacilitator;if(f&&'depthDirty' in f)f.depthDirty=true;}});
- map.on('moveend',declutter);map.on('resize',syncPad);if(RNW)map.on('rotate',tellMapSoon);
+ map.on('moveend',scheduleLabels);map.on('resize',syncPad);if(RNW)map.on('rotate',tellMapSoon);
  map.on('load',()=>{note();syncPad();setBase('osm');loadRoute();probeDem();if(lastState)drawMarkers(lastState);});
 }
 // Fundal: "teren" (sol desenat de shader din relief, cu copaci si cladiri 3D), "sat" (acelasi relief, culori din satelit),
@@ -813,17 +814,17 @@ function selectedDroneId(s){
  if(!selected)return null;
  if(selected[0]==='d')return Number(selected.slice(1));
  return s.alerts.find(a=>'a'+a.id===selected)?.drone??null;}
-function upsert(key,o,cls,inner,chip,z,active){
- if(!hasPos(o)){if(markers[key]){markers[key].remove();delete markers[key];}return;}
- let m=markers[key];
+function updateDroneMarker(key,d,active){
+ let m=markers[key],changed=false;
  if(!m){const el=document.createElement('div');el.innerHTML='<div><i></i><span></span></div>';
   el.addEventListener('click',ev=>{ev.stopPropagation();pick(key,false);});
-  // dronele si alertele raman complet vizibile si cand relieful le-ar acoperi
-  m=markers[key]=new maplibregl.Marker({element:el,anchor:'center',opacityWhenCovered:'1'}).setLngLat([o.lon,o.lat]).addTo(map);}
- else m.setLngLat([o.lon,o.lat]);          // doar muta markerul; camera nu se atinge
- const el=m.getElement(),box=el.firstChild,c='mk '+cls+(active?' sel':''),sig=c+'|'+inner+'|'+chip;
- el.style.zIndex=active?5:z;if(box._sig===sig)return;box._sig=sig;
- box.className=c;box.firstChild.innerHTML=inner;box.lastChild.textContent=chip;box.lastChild.hidden=!chip;}
+  el.firstChild.className='mk drone';el.firstChild.firstChild.textContent=d.id;
+  el.firstChild.lastChild.hidden=true;el.style.zIndex=2;
+  m=markers[key]=new maplibregl.Marker({element:el,anchor:'center',opacityWhenCovered:'1'}).setLngLat([d.lon,d.lat]).addTo(map);changed=true;}
+ else{const p=m.getLngLat();if(p.lng!==d.lon||p.lat!==d.lat){m.setLngLat([d.lon,d.lat]);changed=true;}}
+ const el=m.getElement(),box=el.firstChild;
+ if(box.classList.contains('sel')!==active){box.classList.toggle('sel',active);el.style.zIndex=active?5:2;changed=true;}
+ return changed;}
 // Allow ten metres for GPS rounding and small deviations along the course.
 function onRoute(d){
  const xScale=111320*Math.cos(d.lat*Math.PI/180),yScale=111320;
@@ -835,16 +836,18 @@ function onRoute(d){
  }
  return false;
 }
-function drawMarkers(s){if(!map||!routeCoords.length)return;const keep={},activeId=selectedDroneId(s);
+function drawMarkers(s){if(!map||!routeCoords.length)return;const keep={},activeId=selectedDroneId(s);let changed=false;
  Object.values(s.drones).forEach(d=>{
   if(d.camera_test||lost(s,d)||!hasPos(d)||!onRoute(d))return;
   keep['d'+d.id]=1;
-  upsert('d'+d.id,d,'drone',String(d.id),'',2,d.id===activeId);});
- Object.keys(markers).forEach(k=>{if(!keep[k]){markers[k].remove();delete markers[k];}});
+  if(updateDroneMarker('d'+d.id,d,d.id===activeId))changed=true;});
+ Object.keys(markers).forEach(k=>{if(!keep[k]){markers[k].remove();delete markers[k];changed=true;}});
  const marker=markers['d'+activeId];
  if(focusPending&&marker){const p=marker.getLngLat();focusPending=false;userMoved=true;
   camTo({center:[p.lng,p.lat],zoom:Math.max(16,map.getZoom())},600);}
- declutter();}
+ if(changed)scheduleLabels();}
+let labelsFrame=0;
+function scheduleLabels(){if(!labelsFrame)labelsFrame=requestAnimationFrame(()=>{labelsFrame=0;declutter();});}
 // Etichetele nu stau peste marcaje. Eticheta unei drone sau alerte se ascunde cat timp e sub bulina altui marcaj (a dronei,
 // si sub eticheta unei alerte); marcajul selectat si-o pastreaza. Eticheta unui punct de pe traseu trece pe partea cealalta
 // sau, daca nici acolo nu are loc, se ascunde.
@@ -857,7 +860,7 @@ function declutter(){if(!map)return;const box=map.getContainer(),R=n=>n.getBound
   const under=bub.some((b,j)=>j!==i&&hit(r,b))||(m.classList.contains('drone')&&chips.some(x=>hit(r,x)));
   if(under&&!m.classList.contains('sel'))c.style.visibility='hidden';else chips.push(r);});
  const busy=bub.concat(chips);
- box.querySelectorAll('.mk.pt').forEach(m=>{const c=m.lastChild,free=()=>!busy.some(b=>hit(R(c),b));
+ box.querySelectorAll('.mk.pt').forEach(m=>{const c=m.lastChild,free=()=>{const r=R(c);return !busy.some(b=>hit(r,b));};
   m.classList.remove('flip');c.style.visibility='';if(free())return;
   m.classList.add('flip');if(free()&&inStage(R(c)))return;m.classList.remove('flip');
   c.style.visibility='hidden';});}
@@ -881,7 +884,8 @@ function kitState(s,a){const d=s.drones[a.kit.drone];
  const m=meters(d,a);return m<NEAR_M?'at the alert position':'about '+etaText(m)+' away';}
 // ---------- panouri: alerte si flota ----------
 const STATES={review:'To Review',confirmed:'Confirmed',closed:'Closed',dismissed:'False Alarm'};
-const hms=t=>new Date(t*1000).toLocaleTimeString('en-GB');
+const stationClock=new Intl.DateTimeFormat('en-GB',{hour:'2-digit',minute:'2-digit',second:'2-digit'});
+function setText(el,t){if(el.textContent!==t)el.textContent=t;}
 function isOpen(a){return a.status==='review'||a.status==='confirmed';}        // asteapta inca ceva de la operator
 function title(a){return NAMES[a.kind]||'Alert';}
 function droneLabel(a){return 'Drone '+a.drone;}
@@ -960,13 +964,15 @@ let historyOpen=false;
 function toggleHistory(){historyOpen=!historyOpen;if(lastState)render(lastState);}
 function render(s){
  const owner=selectedDroneId(s);
- $('video').hidden=selected!==null&&owner!==CFG.cameraDrone;
+ const video=$('video'),hide=selected!==null&&owner!==CFG.cameraDrone;
+ if(video.hidden!==hide){video.hidden=hide;syncVideo();}
+ if(embed)return;
  const dr=Object.values(s.drones).filter(d=>!d.camera_test).sort((a,b)=>a.id-b.id),live=dr.filter(d=>!lost(s,d)).length,rev=s.alerts.filter(a=>a.status==='review').length;
- $('st-al').innerHTML=rev+'<span class="u">'+(rev===1?'ALERT':'ALERTS')+'</span>';
- $('st-dr').innerHTML=live+'/'+dr.length+'<span class="u">DRONES</span>';$('st-up').textContent=hms(s.now);
- ['ab','tb'].forEach(id=>{$(id).textContent=rev;$(id).hidden=!rev;});
+ setHTML($('st-al'),rev+'<span class="u">'+(rev===1?'ALERT':'ALERTS')+'</span>');
+ setHTML($('st-dr'),live+'/'+dr.length+'<span class="u">DRONES</span>');setText($('st-up'),stationClock.format(s.now*1000));
+ ['ab','tb'].forEach(id=>{setText($(id),String(rev));if($(id).hidden!==!rev)$(id).hidden=!rev;});
  $('open-alerts').setAttribute('aria-label','Open alerts panel'+(rev?', '+rev+' to review':''));
- document.title=(rev?'('+rev+') ':'')+'Runner Safety Base Station';
+ const titleText=(rev?'('+rev+') ':'')+'Runner Safety Base Station';if(document.title!==titleText)document.title=titleText;
  // sus: alertele care asteapta o decizie si cea selectata; restul, mai jos, pe un rand fiecare
  const top=s.alerts.filter(isOpen),rest=s.alerts.filter(a=>!isOpen(a));
  let h='';
@@ -984,7 +990,7 @@ function render(s){
  setHTML($('dlist'),dr.length?'<div class="group">'+dr.map(d=>droneRow(s,d)).join('')+'</div>'
   :'<div class="empty soft"><h3>Waiting for the First Drone</h3><p>Drones appear here as soon as the station hears from them.</p></div>');
  setHTML($('routeacts'),routeActs(s));
- $('raw').textContent=s.raw.join('\\n')||'No packets yet.';}
+ setText($('raw'),s.raw.join('\\n')||'No packets yet.');}
 // Selectie: click pe marker evidentiaza cardul (si deschide panoul lui); click pe card evidentiaza markerul si (doar atunci) duce harta la el.
 function setSelection(key,fly){
  selected=key||null;focusPending=!!(selected&&fly);
@@ -998,26 +1004,34 @@ function beep(){try{const a=new AudioContext(),o=a.createOscillator();o.connect(
 function linkState(ok){$('n-link').hidden=ok;$('st-up').parentNode.classList.toggle('stale',!ok);}
 // ---------- video: un singur flux, cel dat statiei cu --video ----------
 const vimg=$('vimg'),VSRC=vimg&&vimg.getAttribute('src');let vidDown=false,vidTry=0;
+function syncVideo(){if(!vimg)return;
+ if(document.hidden||$('video').hidden){if(vimg.hasAttribute('src'))vimg.removeAttribute('src');}
+ else if(!vimg.hasAttribute('src')){vidDown=false;vidTry=0;vidShow();vimg.src=VSRC;}}
+document.addEventListener('visibilitychange',syncVideo);syncVideo();
 function vidShow(){if(!vimg)return;$('video').classList.toggle('down',vidDown);$('vmsg').hidden=!vidDown;}
 function vidSize(){const big=$('video').classList.toggle('big');$('vsize').setAttribute('aria-pressed',big);
  $('vsize').setAttribute('aria-label',big?'Shrink the video':'Enlarge the video');}
-if(vimg){vimg.addEventListener('error',()=>{vidDown=true;vidShow();});vimg.addEventListener('load',()=>{vidDown=false;vidShow();});
+if(vimg){vimg.addEventListener('error',()=>{if(vimg.hasAttribute('src')){vidDown=true;vidShow();}});vimg.addEventListener('load',()=>{vidDown=false;vidShow();});
  if(vimg.complete&&!vimg.naturalWidth){vidDown=true;vidShow();}}
 // ---------- legatura cu statia ----------
-async function post(u){try{await fetch(u,{method:'POST'});}catch(e){}tick();}
+async function post(u){try{await fetch(u,{method:'POST'});}catch(e){}tick(true);}
 function act(id,action,drone){return post('/api/alert?id='+id+'&action='+action+(drone===undefined?'':'&drone='+drone));}
 // Statia repornita poate avea alt video sau alt traseu: pagina (si harta din aplicatia de tableta) se incarca din nou.
-let boot,vidWas;
-async function tick(){let s;try{s=await (await fetch('/api/state')).json();}catch(e){linkState(false);return;}
+let boot,vidWas,polling=false,refreshRequested=false;
+async function tick(refresh=false){
+ if(polling){if(refresh)refreshRequested=true;return;}
+ polling=true;
+ try{await updateStation();}finally{polling=false;if(refreshRequested){refreshRequested=false;tick();}}}
+async function updateStation(){let s;try{s=await (await fetch('/api/state')).json();}catch(e){linkState(false);return;}
  const bk=s.boot+':'+s.route;if(boot===undefined)boot=bk;else if(bk!==boot&&!drawPts){location.reload();return;}
  // cu video prin statie: cand sursa nu raspunde, mesajul acopera ultimul cadru ramas; cand revine, fluxul se reia
  if(vimg&&s.video===false&&!vidDown){vidDown=true;vidShow();}
- if(vimg&&s.video===true&&vidDown&&!vidWas){vimg.src=VSRC;}
+ if(vimg?.hasAttribute('src')&&s.video===true&&vidDown&&!vidWas){vimg.src=VSRC;}
  vidWas=s.video;
  linkState(true);lastState=s;render(s);       // panoul nu depinde de harta
  toastSync(s);
  try{drawMarkers(s);}catch(e){console.warn('map:',e);}
- if(vimg&&vidDown&&++vidTry%5===0)vimg.src=VSRC;          // fluxul video a cazut: mai incearca din 5 in 5 secunde
+ if(vimg?.hasAttribute('src')&&vidDown&&++vidTry%5===0)vimg.src=VSRC;
  if(s.alerts.length>lastAlert){if(lastAlert||s.alerts.length){beep();const a=s.alerts[0];$('say').textContent='New alert: '+title(a)+', '+droneLabel(a)+', to review.';}
   lastAlert=s.alerts.length;}
  tellMap();}
@@ -1147,9 +1161,15 @@ class Handler(BaseHTTPRequestHandler):
     def log_message(self, *a):
         pass
 
-    def _send(self, code, body, ctype):
+    def _send(self, code, body, ctype, negotiate_gzip=False):
         self.send_response(code)
         self.send_header("Content-Type", ctype)
+        if negotiate_gzip:
+            self.send_header("Vary", "Accept-Encoding")
+            encodings = self.headers.get("Accept-Encoding", "").lower().split(",")
+            if len(body) >= 1024 and any(token.strip() == "gzip" for token in encodings):
+                body = gzip.compress(body, compresslevel=1)
+                self.send_header("Content-Encoding", "gzip")
         self.send_header("Content-Length", str(len(body)))
         self.end_headers()
         self.wfile.write(body)
@@ -1193,10 +1213,11 @@ class Handler(BaseHTTPRequestHandler):
             except OSError:
                 self._send(404, b"not found", "text/plain")
         elif path == "/api/state":
+            video = video_up()
             with LOCK:
                 body = json.dumps({**STATE, "here": HERE, "boot": BOOT, "route": ROUTE_REV, "drawn": ROUTE_DRAWN,
-                                   "video": video_up(), "now": time.time()}).encode()
-            self._send(200, body, "application/json")
+                                   "video": video, "now": time.time()}, separators=(",", ":")).encode()
+            self._send(200, body, "application/json", negotiate_gzip=True)
         elif path == "/video" and VIDEO_RELAY and VIDEO_URL:
             self.relay_video()
         else:
