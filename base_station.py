@@ -1,6 +1,7 @@
 """Statia de baza: primeste pachete (UDP sau port serial), arata harta si alertele in browser.
 Doar biblioteca standard.   python base_station.py [--video http://IP_PI:8080/stream] [--serial COM5]"""
 import argparse
+import html
 import json
 import os
 import socket
@@ -33,8 +34,38 @@ def handle_packet(data, now=None):
                 "id": len(STATE["alerts"]) + 1, "kind": KIND_NAMES.get(p.kind, "?"), "drone": p.drone_id,
                 "track": p.track_id, "lat": p.lat, "lon": p.lon, "gps": bool(p.flags & FLAG_GPS),
                 "sim": bool(p.flags & FLAG_SIM), "dist": p.dist_m, "bearing": p.bearing_deg,
-                "conf": p.conf_pct, "time": now, "ack": False})
+                "conf": p.conf_pct, "time": now, "ack": False,
+                # decizia operatorului: "review" (de verificat), "confirmed", "closed" (incheiata) sau "dismissed" (alarma falsa);
+                # help = ora la care a notat ca a chemat ajutor (0 = inca nu); kit = drona notata ca trimisa cu trusa
+                "status": "review", "help": 0, "kit": None})
     return p
+
+
+def alert_action(aid, action, drone=0, now=None):
+    """Decizia operatorului pentru alerta `aid`. Statia doar noteaza: nu trimite nimic pe radio si nu comanda nicio drona.
+    Intoarce True daca actiunea s-a aplicat."""
+    now = now or time.time()
+    with LOCK:
+        a = next((x for x in STATE["alerts"] if x["id"] == aid), None)
+        if a is None:
+            return False
+        if action == "confirm" and a["status"] == "review":
+            a["status"] = "confirmed"
+        elif action == "dismiss" and a["status"] == "review":
+            a["status"] = "dismissed"
+        elif action == "help" and a["status"] in ("review", "confirmed"):    # ruta veche /api/ack: confirma si cheama ajutor
+            a.update(status="confirmed", ack=True, help=a["help"] or now)
+        elif action == "kit" and a["status"] == "confirmed" and drone in STATE["drones"]:
+            a["kit"] = {"drone": drone, "time": now}
+        elif action == "close" and a["status"] == "confirmed":
+            a["status"] = "closed"
+        elif action == "undo" and a["status"] == "closed":                   # redeschide, cu ce s-a notat deja
+            a["status"] = "confirmed"
+        elif action == "undo" and a["status"] != "review":
+            a.update(status="review", ack=False, help=0, kit=None)
+        else:
+            return False
+    return True
 
 
 def udp_listener(port):
@@ -59,146 +90,369 @@ def serial_listener(port, baud):
             buf = buf[PACKET_SIZE:]
 
 
-PAGE = """<!doctype html><html lang="ro"><head><meta charset="utf-8"><title>Statie de baza</title>
-<meta name="viewport" content="width=device-width, initial-scale=1">
+PAGE = """<!doctype html><html lang="en"><head><meta charset="utf-8"><title>Runner Safety Base Station</title>
+<!-- Statie de baza: pagina servita de base_station.py -->
+<meta name="viewport" content="width=device-width, initial-scale=1"><meta name="color-scheme" content="dark">
+<!-- pe iPad: Share > Add to Home Screen deschide statia pe tot ecranul, fara barele Safari -->
+<meta name="apple-mobile-web-app-capable" content="yes"><meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black"><meta name="apple-mobile-web-app-title" content="Base Station"><meta name="theme-color" content="#1b1c1f">
 __HEAD_EXTRA__
 <style>
-:root{--bg:#f2e8d5;--rail:#2e392c;--rail-on:#1c2d20;--rail-ic:#b4b2a4;--green:#215d3f;--orange:#e8692b;--peach:#fde1c3;
---ink:#1f2421;--muted:#8d877e;--text2:#6f6961;--card:#f7f1e3;--card2:#fffaf0;--line:#ddd3c0;--red:#b8322a;--red-soft:#f4dcd6;
---f-cond:"Barlow Condensed","Arial Narrow",sans-serif;--f-body:"Barlow",system-ui,sans-serif;--f-mono:ui-monospace,"SF Mono",Menlo,Consolas,monospace}
-*{box-sizing:border-box}
-body{margin:0;font:14px/1.4 var(--f-body);background:var(--bg);color:var(--ink);display:grid;grid-template-columns:56px 1fr 400px;height:100vh;overflow:hidden}
-button{font:inherit;color:inherit;cursor:pointer}
-/* --- bara din stanga --- */
-#rail{background:var(--rail);display:flex;flex-direction:column;align-items:center;padding:10px 0;gap:4px;box-shadow:1px 0 #00000014}
-#rail .brand{width:38px;height:38px;margin-bottom:12px}
-#rail button{width:56px;height:46px;background:none;border:0;border-left:3px solid transparent;color:var(--rail-ic);display:flex;align-items:center;justify-content:center}
-#rail button:hover{color:#fff}#rail button.on{background:var(--rail-on);border-left-color:var(--orange);color:#fff}
-#rail svg{width:22px;height:22px;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
-#rail .grow{flex:1}
-.link{display:flex;flex-direction:column;align-items:center;gap:5px;font:600 10px var(--f-cond);letter-spacing:.08em;color:var(--rail-ic);text-align:center}
-.link i{width:9px;height:9px;border-radius:50%;background:#6fbf8b;box-shadow:0 0 0 3px #6fbf8b33}
-.link.off i{background:var(--red);box-shadow:0 0 0 3px #b8322a44}.link.off{color:#f0b3ad}
-/* --- coloana hartii --- */
-#left{display:grid;grid-template-rows:58fr auto 42fr;min-height:0;min-width:0}
-.lay-map #left{grid-template-rows:1fr auto auto}.lay-video #left{grid-template-rows:0 0 1fr}
-.lay-video #mapwrap,.lay-video #strip{visibility:hidden;overflow:hidden;padding:0;border:0}
-#mapwrap{position:relative;min-height:0;background:#e6dcc4}#map{position:absolute;inset:0}
-#mapmsg{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;padding:24px;text-align:center;color:var(--text2);font-size:15px}
-.float{position:absolute;z-index:5;background:var(--card);border-radius:8px;box-shadow:0 0 0 1px #1e181226,0 2px 6px #281e141f}
-#brandcard{top:12px;left:12px;padding:8px 14px 9px}
-#brandcard b{display:block;font:700 24px/1 var(--f-cond);letter-spacing:.05em;text-transform:uppercase}
-#brandcard span{display:block;margin-top:4px;font:500 10.5px/1 var(--f-cond);letter-spacing:.22em;color:var(--muted);text-transform:uppercase}
-#mapbar{position:absolute;top:12px;right:12px;z-index:5;display:flex;gap:8px;align-items:stretch;flex-wrap:wrap;justify-content:flex-end;max-width:calc(100% - 260px)}
-.seg,.btn{display:flex;background:var(--card);border-radius:8px;box-shadow:0 0 0 1px #1e181226,0 2px 6px #281e141f;overflow:hidden;border:0;padding:0}
-.seg button,.btn{font:600 13px var(--f-cond);letter-spacing:.06em;text-transform:uppercase;color:var(--text2)}
-.seg button{background:none;border:0;padding:7px 11px}.btn{padding:7px 12px;color:var(--ink)}
-.seg button.on{background:var(--ink);color:var(--card2)}.seg button:disabled{opacity:.4;cursor:not-allowed}
-.seg button:hover:not(.on):not(:disabled),.btn:hover{background:var(--peach);color:var(--ink)}
-#mapnote{position:absolute;top:74px;left:12px;z-index:5;background:var(--peach);color:#7c3a12;border-left:3px solid var(--orange);font-size:12.5px;font-weight:600;padding:7px 10px;border-radius:0 6px 6px 0;max-width:60%;box-shadow:0 2px 6px #281e141f}
-.maplibregl-ctrl-top-right{top:46px}.maplibregl-ctrl-top-right .maplibregl-ctrl{margin:10px 12px 0 0}
-.maplibregl-ctrl-group{background:var(--card)!important;border-radius:8px!important;box-shadow:0 0 0 1px #1e181226,0 2px 6px #281e141f!important}
-.maplibregl-ctrl-group button+button{border-top:1px solid var(--line)!important}
-.maplibregl-ctrl-scale{background:#f7f1e3d9!important;border-color:var(--ink)!important;color:var(--ink)!important;font:600 11px var(--f-cond)!important;letter-spacing:.05em}
-.maplibregl-ctrl-attrib{background:#f7f1e3d9!important;font:11px var(--f-body)!important;color:var(--text2)}.maplibregl-ctrl-attrib a{color:var(--text2)!important}
+:root{--card:rgba(11,12,15,.34);--tile:rgba(255,255,255,.075);--fill:rgba(255,255,255,.14);--hair:rgba(255,255,255,.1);
+/* Liquid Glass: sticla inchisa, translucida, peste harta. Panourile (cu text) sunt mai dense decat butoanele. Valorile sunt
+   alese ca textul secundar sa pastreze contrast 4.5:1 si peste harta cea mai deschisa (stilul "Map"). */
+--lg-panel:linear-gradient(180deg,rgba(46,47,53,.7),rgba(30,31,36,.76));--lg-panel-fx:blur(28px) saturate(1.8) brightness(.6);
+--lg-ctl:linear-gradient(180deg,rgba(70,72,80,.58),rgba(44,45,52,.64));--lg-ctl-fx:blur(14px) saturate(1.9) brightness(.5);
+--lg-rim:rgba(255,255,255,.14);--lg-shine:inset 0 1px 0 rgba(255,255,255,.3),inset 0 -1px 0 rgba(255,255,255,.08),inset 0 0 16px rgba(255,255,255,.04);
+--text:#fff;--text2:#c4c4cc;--text3:#dcdce2;--accent:#60a0f8;--accent-ink:#0a1a2f;--wash:rgba(96,160,248,.18);--wash-text:#8cbbfa;--wash-sub:#b9c6da;
+--review:#f7e674;--review-ink:#1c1b10;--alarm:#d23c45;--warn:#ffa0a6;--done:#6fdb8c;--done-wash:rgba(111,219,140,.14);--done-sub:#c3e6cd;
+--pill:#47474c;--pill-text:#e4e4e9;--glass-edge:rgba(255,255,255,.16);
+--pip:clamp(200px,24vw,300px);--ease:cubic-bezier(.16,1,.3,1);
+--font:-apple-system,BlinkMacSystemFont,"SF Pro Text",Inter,"Segoe UI",Roboto,sans-serif;--mono:ui-monospace,"SF Mono",Menlo,Consolas,monospace}
+*{box-sizing:border-box;scrollbar-width:thin;scrollbar-color:rgba(255,255,255,.3) transparent}
+[hidden]{display:none!important}
+html,body{height:100%}
+html{-webkit-tap-highlight-color:transparent;-webkit-text-size-adjust:100%;touch-action:manipulation}
+button,summary,#tabs{-webkit-user-select:none;user-select:none;-webkit-touch-callout:none}
+body{margin:0;overflow:hidden;background:#1b1c1f;color:var(--text);font:14px/1.35 var(--font);font-variant-numeric:tabular-nums;-webkit-font-smoothing:antialiased}
+h1,h2,h3,p,figure,ul{margin:0;padding:0}
+button{font:inherit;color:inherit;border:0;padding:0;background:none;cursor:pointer;text-align:inherit;
+ transition:filter .18s var(--ease),transform .18s var(--ease),background-color .18s var(--ease)}
+button:hover:not(:disabled){filter:brightness(1.14)}button:active:not(:disabled){transform:scale(.97)}button:disabled{cursor:not-allowed}
+:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+::selection{background:rgba(96,160,248,.45)}
+.vh{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap}
+.i{width:18px;height:18px;flex:none;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
+.u{font-size:11px;font-weight:700;letter-spacing:.04em;margin-left:2px}
+.tag{flex:none;padding:2px 7px;border-radius:999px;background:var(--fill);color:var(--pill-text);font-size:11px;font-weight:700;letter-spacing:.04em}
+.pill{flex:none;padding:4px 10px;border-radius:999px;background:var(--fill);color:var(--pill-text);font-size:12px;font-weight:700;white-space:nowrap}
+.pill.review{background:var(--review);color:var(--review-ink)}.pill.confirmed{background:var(--alarm);color:#fff}
+.pill.closed{background:rgba(111,219,140,.16);color:var(--done)}
+.round{width:44px;height:44px;flex:none;border-radius:50%;background:var(--fill);box-shadow:inset 0 1px 0 rgba(255,255,255,.2);display:flex;align-items:center;justify-content:center}
+/* --- Liquid Glass --- */
+.glass,#tabs,#mapctl .maplibregl-ctrl-group{background:var(--lg-ctl);border:1px solid var(--lg-rim);-webkit-backdrop-filter:var(--lg-ctl-fx);backdrop-filter:var(--lg-ctl-fx);
+ box-shadow:0 10px 28px rgba(0,0,0,.34),0 1px 3px rgba(0,0,0,.28),var(--lg-shine)}
+.sheet,.menu,.notice,.pip.none{background:var(--lg-panel);border:1px solid var(--lg-rim);-webkit-backdrop-filter:var(--lg-panel-fx);backdrop-filter:var(--lg-panel-fx)}
+/* muchia de sticla: un inel subtire, luminat in coltul de sus-stanga si in cel de jos-dreapta */
+.sheet::after,.glass::after,#tabs::after,.menu::after,.notice::after,.pip.none::after{content:"";position:absolute;inset:-1px;border-radius:inherit;padding:1px;pointer-events:none;
+ background:linear-gradient(145deg,rgba(255,255,255,.55),rgba(255,255,255,.1) 26%,rgba(255,255,255,0) 50%,rgba(255,255,255,.06) 76%,rgba(255,255,255,.3));
+ -webkit-mask:linear-gradient(#000 0 0) content-box,linear-gradient(#000 0 0);-webkit-mask-composite:xor;mask:linear-gradient(#000 0 0) content-box exclude,linear-gradient(#000 0 0)}
+.badge{position:absolute;top:-4px;right:-4px;min-width:20px;height:20px;padding:0 6px;border-radius:10px;background:var(--review);color:var(--review-ink);
+ font-size:12px;font-weight:700;display:flex;align-items:center;justify-content:center}
+code{font:12px var(--mono);color:var(--text3)}
+/* --- asezare: harta pe tot ecranul, panourile stau peste ea --- */
+#map{position:fixed;inset:0;background:#c9bb9d}                /* si pe tableta harta ramane intreaga, sub panoul de sticla */
+#ui{position:fixed;inset:0;display:flex;gap:16px;padding:16px;pointer-events:none}
+.sheet{position:relative;pointer-events:auto;min-height:0;display:flex;flex-direction:column;gap:14px;padding:16px;
+ border-radius:28px;box-shadow:0 20px 56px rgba(0,0,0,.42),0 2px 6px rgba(0,0,0,.25),var(--lg-shine);container-type:inline-size}
+#fleet{flex:0 0 clamp(248px,22vw,300px);align-self:flex-start;max-height:100%}
+#alerts{flex:0 0 392px;align-self:flex-start;max-height:100%}
+.shead{flex:none;display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:center;gap:14px 12px}
+.shead h2{margin-left:4px;font-size:22px;font-weight:700;letter-spacing:-.01em}
+.stats{grid-column:1/-1;display:flex;align-items:stretch;gap:13px;padding:0 4px 12px;border-bottom:1px solid var(--hair)}
+.stats b{display:block;font-size:19px;font-weight:600;white-space:nowrap}.stats small{display:block;color:var(--text2);font-size:13px}
+.stats i{flex:none;width:1px;background:rgba(255,255,255,.12)}.stats .stale b{color:var(--warn)}
+.scroll{flex:1 1 auto;min-height:0;overflow-y:auto;overscroll-behavior:contain;display:flex;flex-direction:column;gap:14px;
+ margin:0 -16px -16px;padding:2px 16px 16px;border-radius:0 0 27px 27px}
+/* --- carduri si randuri --- */
+.card{flex:none;background:var(--card);border-radius:20px;padding:14px;display:flex;flex-direction:column;gap:12px}
+.card.sel{box-shadow:0 0 0 2px var(--accent)}
+.head{display:flex;align-items:center;gap:12px;width:100%;border-radius:12px}
+.head .top{display:flex;align-items:center;justify-content:space-between;gap:8px}.head .top .nm{flex:1;min-width:0}
+.ico{width:38px;height:38px;flex:none;border-radius:11px;display:flex;align-items:center;justify-content:center;background:var(--fill);color:var(--pill-text)}
+.ico .i{width:20px;height:20px}
+.ico.review{background:var(--review);color:var(--review-ink)}.ico.confirmed{background:var(--alarm);color:#fff}
+.ico.ok,.ico.closed{background:rgba(111,219,140,.16);color:var(--done)}
+.tt{flex:1;min-width:0;display:flex;flex-direction:column;gap:2px}
+.nm{font-size:17px;font-weight:600;display:flex;align-items:center;flex-wrap:wrap;gap:2px 8px}.nm .n{color:var(--text2);font-weight:400}
+.meta{color:var(--text2);font-size:13px}.meta .i{width:15px;height:15px;vertical-align:-3px;margin-right:5px}
+.meta .bar{display:inline-block;width:1px;height:12px;margin:0 8px;vertical-align:-1px;background:rgba(255,255,255,.18)}
+.meta .warn{color:var(--review)}.meta .bad{color:var(--warn)}
+.meta.fl{display:flex;flex-wrap:wrap;column-gap:17px;row-gap:3px;overflow:hidden}
+.meta.fl .seg{position:relative;margin-left:-17px;padding-left:17px;white-space:nowrap}
+.meta.fl .seg::before{content:"";position:absolute;left:8px;top:50%;width:1px;height:12px;margin-top:-6px;background:rgba(255,255,255,.18)}
+.tiles{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
+.tile{min-width:0;background:var(--tile);border-radius:12px;padding:9px 12px}
+.tile b{display:block;font-size:17px;font-weight:600}.tile small{display:block;color:var(--text2);font-size:12.5px;overflow-wrap:anywhere}
+.tile small.nw{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.note{color:var(--text3);font-size:13px}
+p,.step small,.pip-msg,.notice{text-wrap:pretty}
+.acts{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+.btn{min-height:46px;padding:0 16px;border-radius:999px;background:var(--fill);box-shadow:inset 0 1px 0 rgba(255,255,255,.18);color:#fff;font-size:15px;font-weight:600;text-align:center}
+.btn.pri{background:linear-gradient(180deg,#7ab2fa,#5797f6);box-shadow:inset 0 1px 0 rgba(255,255,255,.5),inset 0 -1px 0 rgba(0,0,0,.14),0 5px 14px rgba(0,0,0,.3);
+ color:var(--accent-ink);font-weight:700}
+.btn.sm{min-height:44px;padding:0 18px;font-size:14px}
+.foot{display:flex;align-items:center;justify-content:space-between;gap:8px}
+.steps{display:grid;gap:8px}
+.step{width:100%;min-height:56px;padding:8px 14px;border-radius:16px;background:var(--wash);color:var(--wash-text);display:flex;align-items:center;gap:12px}
+.step .i{width:20px;height:20px}.step>span{min-width:0;display:flex;flex-direction:column}
+.step b{font-size:15px;font-weight:600;display:flex;align-items:center;gap:8px}.step small{font-size:12.5px;color:var(--wash-sub)}
+.step.done{background:var(--done-wash);color:var(--done)}.step.done small{color:var(--done-sub)}
+.step.off{background:var(--tile);color:var(--text2)}.step.off small{color:var(--text2)}
+.link{align-self:flex-start;flex:none;min-height:44px;padding:0 6px;border-radius:8px;color:var(--wash-text);font-size:14px;font-weight:600}
+.sec{flex:none;margin:6px 0 -4px 4px;font-size:19px;font-weight:700}
+.group{flex:none;background:var(--card);border-radius:20px;overflow:hidden}
+.row{position:relative;width:100%;min-height:64px;padding:10px 14px;display:flex;align-items:center;gap:12px}
+.row+.row::before{content:"";position:absolute;left:60px;right:0;top:0;height:1px;background:var(--hair)}
+.row:focus-visible{outline-offset:-2px;border-radius:20px}
+.row .nm{font-size:16px}.row .ico{width:34px;height:34px;border-radius:10px}.row .ico .i{width:18px;height:18px}
+.row.sel{background:rgba(96,160,248,.16)}.row.sel .meta{color:var(--wash-sub)}
+.row .go{color:#9a9aa2}.row .chk{color:var(--wash-text)}
+.num{width:34px;height:34px;flex:none;border-radius:50%;background:var(--accent);color:var(--accent-ink);font-weight:700;display:flex;align-items:center;justify-content:center}
+.num.off{background:var(--fill);color:var(--pill-text)}
+.empty{flex:none;background:var(--card);border-radius:20px;padding:28px 20px;display:flex;flex-direction:column;align-items:center;gap:8px;text-align:center}
+.empty h3{font-size:17px;font-weight:600}.empty p{max-width:34ch;color:var(--text2);font-size:14px}
+.empty.soft{align-items:flex-start;padding:18px 20px;gap:4px;text-align:left}.empty.soft h3{font-size:16px}
+.okc{width:44px;height:44px;flex:none;border-radius:50%;background:rgba(111,219,140,.16);color:var(--done);display:flex;align-items:center;justify-content:center}
+.okc .i{width:22px;height:22px}.okc.idle{background:var(--tile);color:var(--text2)}
+.clear{flex:none;display:flex;align-items:center;gap:12px;padding:10px 14px;border-radius:20px;background:var(--card);color:var(--text3);font-size:14px}
+.clear .okc{width:34px;height:34px}.clear .okc .i{width:18px;height:18px}
+.legend{flex:none;list-style:none;display:grid;gap:8px;padding:2px 6px 0;color:var(--text2);font-size:13px}
+.legend li{display:flex;align-items:center;gap:10px}
+.lg{flex:none;width:14px;height:14px;margin:0 4px;border-radius:50%;border:2px solid #fff;background:var(--accent)}
+.lg.r{background:var(--review)}.lg.c{background:var(--alarm)}
+.lg.route{width:22px;height:5px;margin:0;border:0;border-radius:3px;background:#e8692b}
+svg.lg{width:22px;height:7px;margin:0;border:0;border-radius:0;background:none}
+.radio{flex:none;padding:0 6px;color:var(--text2);font-size:13px}
+.radio summary{min-height:44px;display:flex;align-items:center;gap:6px;cursor:pointer;border-radius:8px}
+.radio summary::before{content:"";width:6px;height:6px;border:solid currentColor;border-width:0 2px 2px 0;transform:rotate(-45deg);transition:transform .18s var(--ease)}
+.radio[open] summary::before{transform:rotate(45deg)}.radio summary::-webkit-details-marker{display:none}
+pre{margin:4px 0 2px;padding:8px 10px;border-radius:12px;background:var(--card);color:var(--text3);font:11px/1.5 var(--mono);white-space:pre-wrap;word-break:break-all}
+/* --- zona libera a hartii: mesaje, butoanele hartii, scara, atribuirea, video --- */
+#stage{flex:1 1 0;min-width:0;container:stage/inline-size;display:grid;grid-template-columns:minmax(0,1fr) auto;grid-template-rows:auto minmax(0,1fr) auto;gap:12px}
+#s-notes,#s-right,#s-foot,#mapctl{display:flex;flex-direction:column;gap:10px;pointer-events:none}
+#s-notes>*,#s-right>*,#s-foot>*,#mapctl>*,#video{pointer-events:auto}#s-right>#mapctl{pointer-events:none}
+#s-notes{grid-area:1/1/2/2;align-items:flex-start;min-width:0}
+#s-right{grid-area:1/2/3/3;align-items:center}#mapctl{align-items:center}
+#s-foot{grid-area:3/1/4/2;align-self:end;justify-self:start;align-items:flex-start;gap:8px;max-width:calc(100% - var(--pip) + 48px)}
+#video{grid-area:3/1/4/3;align-self:end;justify-self:end}
+.ctl{position:relative;width:48px;height:48px;flex:none;border-radius:50%;display:flex;align-items:center;justify-content:center}
+.ctl .i{width:20px;height:20px}.ctl:disabled{color:#8a8a92}
+.ctl-wrap{position:relative}
+.ctl-group{position:relative;display:flex;flex-direction:column;border-radius:24px}
+.ctl-group button{width:46px;height:48px;border-radius:24px 24px 0 0;display:flex;align-items:center;justify-content:center;font-size:15px;font-weight:700}
+.ctl-group button .i{width:20px;height:20px}.ctl-group button:focus-visible{outline-offset:-3px}
+.ctl-group button+button{border-top:1px solid var(--hair);border-radius:0 0 24px 24px}
+#b3d{color:var(--text3)}#b3d[aria-pressed=true]{color:#b4d3fc}#b3d:disabled{color:#77777f}
+.menu{position:absolute;right:58px;top:0;min-width:172px;padding:6px;display:grid;gap:2px;border-radius:18px;box-shadow:0 16px 40px rgba(0,0,0,.45),var(--lg-shine)}
+.menu button{min-height:44px;padding:0 12px;border-radius:12px;display:flex;align-items:center;justify-content:space-between;gap:12px;font-size:15px;font-weight:500}
+.menu button .i{visibility:hidden}.menu button[aria-checked=true]{background:rgba(96,160,248,.32);color:#fff}
+.menu button[aria-checked=true] .i{visibility:visible}.menu button:disabled{color:#8a8a92}
+.notice{position:relative;max-width:440px;padding:12px 16px;border-radius:18px;box-shadow:0 10px 28px rgba(0,0,0,.34),var(--lg-shine);
+ display:flex;align-items:center;gap:12px}
+.notice .i{width:20px;height:20px;color:var(--review)}.notice.bad .i{color:var(--warn)}
+.notice b{display:block;font-size:15px;font-weight:600}.notice small{display:block;color:var(--text3);font-size:13px}
+.pip{position:relative;width:var(--pip);aspect-ratio:4/3;border-radius:20px;overflow:hidden;background:#131416;border:1px solid var(--glass-edge);
+ box-shadow:0 16px 40px rgba(0,0,0,.45);transition:width .32s var(--ease)}
+.pip.big{width:min(100%,640px)}
+.pip img{display:block;width:100%;height:100%;object-fit:contain}
+.pip .chip{position:absolute;left:10px;top:10px;padding:3px 9px;border-radius:999px;background:rgba(24,25,29,.6);border:1px solid rgba(255,255,255,.18);
+ -webkit-backdrop-filter:blur(10px) saturate(1.6) brightness(.6);backdrop-filter:blur(10px) saturate(1.6) brightness(.6);font-size:11px;font-weight:700;letter-spacing:.04em}
+.pip .ctl{position:absolute;right:8px;bottom:8px;width:44px;height:44px}
+.pip-msg{position:absolute;inset:0;padding:16px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:4px;text-align:center;
+ color:var(--text2);font-size:13px;background:#131416}
+.pip-msg b{color:#fff;font-size:15px;font-weight:600}
+.pip.none{aspect-ratio:auto;overflow:visible;box-shadow:0 10px 28px rgba(0,0,0,.34),var(--lg-shine)}
+.pip.none .pip-msg{position:static;padding:14px 16px;align-items:flex-start;text-align:left;background:none}
+.pip.down img,.pip.down .chip,.pip.down .ctl{display:none}
+/* --- controalele MapLibre mutate in zona libera --- */
+#s-foot .maplibregl-ctrl{margin:0;float:none}
+#s-foot .maplibregl-ctrl-scale{margin-left:2px;padding:0 6px;background:rgba(34,35,39,.8);border:2px solid #fff;border-top:0;color:#fff;font:600 11px/1.7 var(--font)}
+#s-foot .maplibregl-ctrl-attrib{background:rgba(34,35,39,.88);border-radius:12px;color:var(--text3);font:12px/1.45 var(--font)}
+#s-foot .maplibregl-ctrl-attrib a{color:var(--text3);text-decoration:underline;text-underline-offset:2px}
+#s-foot .maplibregl-ctrl-attrib.maplibregl-compact{min-height:24px;padding:0 24px 0 0}
+#s-foot .maplibregl-ctrl-attrib.maplibregl-compact-show{padding:4px 30px 4px 10px}
+#s-foot .maplibregl-ctrl-attrib-button{top:0;right:0;background-color:transparent;filter:invert(1)}
+#s-foot .maplibregl-ctrl-attrib-button::before{content:"";position:absolute;inset:-10px}
+#mapctl .maplibregl-ctrl{margin:0;float:none}
+#mapctl .maplibregl-ctrl-group{border-radius:50%;overflow:hidden}#mapctl .maplibregl-ctrl-group button{background:transparent}
+#mapctl .maplibregl-ctrl-group button{width:46px;height:46px}#mapctl .maplibregl-ctrl-icon{filter:invert(1)}
 /* --- markere pe harta --- */
 .mk{position:relative;cursor:pointer}
-.mk i{display:block;width:15px;height:15px;border-radius:50%;background:var(--green);border:2.5px solid var(--card2);box-shadow:0 0 0 1.5px var(--ink),0 2px 5px #0006}
-.mk span{position:absolute;left:22px;top:-5px;white-space:nowrap;font:600 12.5px/1.15 var(--f-cond);letter-spacing:.06em;text-transform:uppercase;
- color:var(--card2);background:#1f2421ee;border-radius:5px;padding:3px 7px 4px;box-shadow:0 2px 5px #0004}
-.mk small{display:block;font:500 10.5px/1.2 var(--f-body);letter-spacing:.01em;text-transform:none;color:#d8d2c2}
-.mk.sim i{background:#8d877e}.mk.lost i{background:#5d5a56;border-style:dashed}.mk.lost span{background:#5d5a56ee}
-.mk.alert i{background:var(--red);border-radius:3px;transform:rotate(45deg)}.mk.alert span{background:#8f2b22f2}
-.mk.alert.ack i{background:var(--green)}.mk.alert.ack span{background:#215d3ff2}
-.mk.sel i{box-shadow:0 0 0 2px var(--ink),0 0 0 5px var(--orange),0 2px 6px #0008}
-.mk.sel span{background:var(--peach);color:var(--ink);box-shadow:0 0 0 1.5px var(--orange),0 2px 5px #0004}.mk.sel small{color:var(--text2)}
-.mk.pt{cursor:default}.mk.pt i{width:13px;height:13px;background:var(--card2);border:3px solid var(--ink);box-shadow:0 2px 5px #0006}
-.mk.pt.access i{border-color:var(--green);border-radius:3px}.mk.pt.sector i{display:none}
-.mk.pt.sector span{left:0;transform:translateX(-50%);background:var(--ink);color:var(--peach);box-shadow:0 0 0 1px var(--peach),0 2px 5px #0004}
-/* --- banda de sub harta --- */
-#strip{display:flex;gap:8px;padding:8px 12px;overflow-x:auto;border-top:1px solid var(--line);background:var(--bg)}
-.step{flex:none;display:flex;align-items:center;gap:10px;background:var(--card);border:1px solid var(--line);border-radius:8px;padding:6px 14px 6px 10px;text-align:left}
-button.step:hover{background:var(--peach);border-color:var(--orange)}div.step{cursor:default}
-.step .t{font:500 10px/1 var(--f-cond);letter-spacing:.14em;text-transform:uppercase;color:var(--muted)}
-.step .v{font:600 14px/1.2 var(--f-cond);letter-spacing:.05em;text-transform:uppercase;color:var(--ink);margin-top:3px}
-.lg{flex:none;width:26px;height:0;border-top:4px solid var(--orange)}
-.lg.sector{border-top:4px dashed var(--ink)}
-.lg.dot{width:13px;height:13px;border:2.5px solid var(--card2);border-radius:50%;background:var(--green);box-shadow:0 0 0 1.5px var(--ink)}
-.lg.dot.start{background:var(--card2);border:3px solid var(--ink);box-shadow:none}
-.lg.dot.access{background:var(--card2);border:3px solid var(--green);border-radius:3px;box-shadow:none}
-.lg.dot.sim{background:#8d877e}.lg.dot.alert{background:var(--red);border-radius:3px;transform:rotate(45deg)}
-/* --- video --- */
-#video{background:#161a17;color:#b4b2a4;display:flex;align-items:center;justify-content:center;min-height:0;overflow:hidden;font-size:13px}
-#video img{max-width:100%;max-height:100%}
-.lay-map #video{height:0}.novideo.lay-map #video{height:auto;padding:7px 12px;font-size:12px}
-/* --- panoul din dreapta --- */
-#side{overflow:auto;padding:12px 14px 20px;border-left:1px solid var(--line);background:var(--bg)}
-#stats{display:grid;grid-template-columns:repeat(3,1fr);gap:8px}
-.stat{background:var(--card);border:1px solid var(--line);border-radius:8px;padding:8px 10px}
-.stat span{display:block;font:500 10px/1 var(--f-cond);letter-spacing:.14em;text-transform:uppercase;color:var(--muted)}
-.stat b{display:block;margin-top:5px;font:700 24px/1 var(--f-cond);letter-spacing:.02em;font-variant-numeric:tabular-nums}
-.stat.hot{background:var(--red-soft);border-color:#e3b3ac}.stat.hot b{color:var(--red)}
-h2{font:600 14px/1 var(--f-cond);letter-spacing:.1em;text-transform:uppercase;color:var(--ink);margin:18px 0 10px;padding-bottom:7px;border-bottom:1px solid var(--line);position:relative}
-h2:after{content:"";position:absolute;left:0;bottom:-1px;width:44px;height:2px;background:var(--orange)}
-.card{display:flex;gap:10px;background:var(--card);border:1px solid var(--line);border-left:4px solid var(--red);padding:10px 12px;margin-bottom:8px;border-radius:8px;cursor:pointer}
-.card .ic{flex:none;width:30px;height:30px;border-radius:50%;background:var(--red);color:#fff;font:700 18px/30px var(--f-cond);text-align:center}
-.card .bd{flex:1;min-width:0}.card b{font:700 18px/1.1 var(--f-cond);letter-spacing:.05em;text-transform:uppercase}
-.card .num{font:600 14px var(--f-cond);color:var(--muted);margin-left:4px}
-.card .meta{font-size:13px;color:var(--text2);margin-top:2px}
-.card.ack{border-left-color:var(--green)}.card.ack .ic{background:var(--green)}.card.ack b{color:var(--text2)}
-.card.sel,.drone.sel{background:var(--peach);border-color:var(--orange);box-shadow:0 0 0 1px var(--orange)}
-.pos{display:block;font-size:12px;color:var(--text2);margin-top:6px;padding-top:6px;border-top:1px dashed var(--line)}
-.pos .xy{font:12px var(--f-mono);color:var(--ink)}
-.tag{display:inline-block;vertical-align:2px;font:600 10.5px/1 var(--f-cond);letter-spacing:.1em;text-transform:uppercase;background:#e4e1d2;color:var(--text2);border-radius:999px;padding:3px 7px;margin-left:6px}
-.tag.sim{background:#f5e6c6;color:#7c5212}.tag.lost{background:var(--red-soft);color:#7d1d16}
-.card button{background:var(--ink);color:var(--card2);border:0;padding:8px 12px;border-radius:7px;margin-top:9px;font:600 13.5px var(--f-cond);letter-spacing:.07em;text-transform:uppercase;width:100%}
-.card button:hover{background:var(--green)}
-.done{margin-top:8px;font:600 13px var(--f-cond);letter-spacing:.06em;text-transform:uppercase;color:var(--green)}
-.empty{color:var(--muted);font-size:13px;padding:2px 0 4px}
-.drone{display:grid;grid-template-columns:auto 1fr auto;align-items:center;gap:4px 10px;background:var(--card);border:1px solid var(--line);border-radius:8px;padding:8px 12px;margin-bottom:6px;cursor:pointer}
-.drone .nm{font:600 15px var(--f-cond);letter-spacing:.06em;text-transform:uppercase}
-.drone .bat{font:600 13px var(--f-cond);color:var(--text2);font-variant-numeric:tabular-nums}
-.drone .bar{grid-column:1/-1;height:5px;border-radius:999px;background:#e2d9c7;overflow:hidden}.drone .bar u{display:block;height:100%;background:var(--green);border-radius:999px}
-.drone .bar u.low{background:var(--red)}.drone.lost .bar u{background:var(--muted)}
-pre{font:11px/1.5 var(--f-mono);color:#3f5446;background:var(--card);border:1px solid var(--line);border-radius:8px;padding:8px 10px;margin:0;white-space:pre-wrap;word-break:break-all;min-height:30px}
+.mk i{position:relative;box-sizing:border-box;width:34px;height:34px;border-radius:50%;border:3px solid #fff;background:var(--accent);color:var(--accent-ink);
+ font:700 14px/1 var(--font);display:flex;align-items:center;justify-content:center;box-shadow:0 4px 12px rgba(0,0,0,.45);transition:transform .2s var(--ease)}
+.mk span{position:absolute;left:50%;top:calc(100% + 4px);transform:translateX(-50%);white-space:nowrap;padding:2px 8px;border-radius:999px;
+ background:rgba(34,35,39,.92);border:1px solid rgba(255,255,255,.14);color:#fff;font:600 11px/1.45 var(--font);letter-spacing:.02em}
+.mk.lost i{background:var(--pill);color:var(--pill-text);border-style:dashed}
+.mk.review i{background:var(--review);color:var(--review-ink);box-shadow:0 4px 12px rgba(0,0,0,.45),0 0 0 8px rgba(247,230,116,.35)}
+.mk.confirmed i{background:var(--alarm);color:#fff;box-shadow:0 4px 12px rgba(0,0,0,.45),0 0 0 8px rgba(210,60,69,.4)}
+.mk.dismissed i,.mk.closed i{width:28px;height:28px;border-width:2px;background:var(--pill);color:var(--pill-text)}
+.mk.review i::after{content:"";position:absolute;inset:-3px;border-radius:50%;border:2px solid var(--review);animation:ping 1.9s var(--ease) infinite}
+@keyframes ping{from{transform:scale(1);opacity:.9}to{transform:scale(2.3);opacity:0}}
+.mk.sel i{transform:scale(1.1);box-shadow:0 4px 12px rgba(0,0,0,.45),0 0 0 3px #0a1a2f,0 0 0 7px var(--accent)}
+.mk.pt{cursor:default}.mk.pt i{width:13px;height:13px;background:#fff;border:3px solid #1f2421;box-shadow:0 2px 5px rgba(0,0,0,.4)}
+.mk.pt.access i{border-color:#215d3f;border-radius:3px}.mk.pt.sector i{display:none}
+.mk.pt span{left:20px;top:50%;transform:translateY(-50%);padding:3px 9px;font-size:12px}
+.mk.pt.sector span{left:50%;transform:translate(-50%,-50%)}.mk.pt.flip span{left:auto;right:20px}
+.kitchip .tag,.meta .tag{margin-left:7px}
+.kitchip{pointer-events:none;white-space:nowrap;padding:6px 12px;border-radius:999px;background:rgba(34,35,39,.92);border:1px solid rgba(255,255,255,.14);
+ color:#fff;font:600 13px/1.3 var(--font);box-shadow:0 4px 12px rgba(0,0,0,.35)}
+/* --- bara de file (doar pe ecrane inguste) --- */
+#tabs{display:none;position:fixed;z-index:5;left:50%;bottom:16px;transform:translateX(-50%);gap:4px;padding:6px;border-radius:36px}
+/* fila aleasa: o lentila de sticla care aluneca de la o fila la alta (--tab = 0, 1, 2) */
+#tabs::before{content:"";position:absolute;left:6px;top:6px;bottom:6px;width:104px;border-radius:30px;transform:translateX(calc(var(--tab,0)*108px));
+ background:linear-gradient(180deg,rgba(255,255,255,.22),rgba(255,255,255,.1));box-shadow:inset 0 1px 0 rgba(255,255,255,.5),inset 0 -1px 0 rgba(255,255,255,.12),0 4px 12px rgba(0,0,0,.22);
+ transition:transform .42s var(--ease)}
+#tabs button{position:relative;width:104px;height:56px;border-radius:30px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px;
+ color:rgba(255,255,255,.8);font-size:12px;font-weight:600;transition:color .25s var(--ease),transform .18s var(--ease)}
+#tabs button .i{width:22px;height:22px}#tabs button.on{color:#fff}
+#tabs .badge{top:4px;right:20px}
+@container stage (max-width:520px){#s-foot{grid-area:2/1/3/2;max-width:100%}}
+@container (min-width:560px){
+ .stats{grid-column:2;grid-row:1;padding:0;border:0}
+ .tiles{grid-template-columns:repeat(4,minmax(0,1fr))}.steps{grid-template-columns:1fr 1fr}
+}
+@media (min-width:960px){
+ body.fleet-off #fleet,body.alerts-off #alerts,body:not(.fleet-off) #open-fleet,body:not(.alerts-off) #open-alerts{display:none}
+}
+@media (max-width:959px){
+ :root{--sheet-h:56vh;--pip:clamp(170px,30vw,260px)}
+ @supports (height:1dvh){:root{--sheet-h:56dvh}}
+ #ui{display:block;padding:0}
+ #stage{position:absolute;left:12px;right:12px;top:12px;bottom:calc(var(--sheet-h) + 12px)}
+ body[data-tab=map] #stage{bottom:104px}
+ .sheet{position:absolute;left:8px;right:8px;bottom:0;height:var(--sheet-h);max-height:none;padding:18px 18px 0;border-bottom:0;border-radius:30px 30px 0 0;
+  box-shadow:0 -12px 40px rgba(0,0,0,.35),var(--lg-shine)}
+ body:not([data-tab=fleet]) #fleet,body:not([data-tab=alerts]) #alerts{display:none}
+ .scroll{margin:0 -18px;padding:2px 18px 108px;border-radius:0}
+ .collapse,#open-fleet,#open-alerts{display:none}
+ #video{grid-area:1/1/2/2;align-self:start;justify-self:start}
+ #s-notes{grid-area:2/1/3/2}#s-foot{max-width:100%}
+ #tabs{display:flex}
+}
+/* fara sticla: browser fara backdrop-filter sau "Reduce Transparency" pornit in sistem -> aceleasi panouri, opace */
+@supports not ((backdrop-filter:blur(1px)) or (-webkit-backdrop-filter:blur(1px))){:root{--lg-panel:#222327;--lg-ctl:#3c3d43;--card:#2c2c2e;--tile:#343338}}
+@media (prefers-reduced-transparency:reduce){:root{--lg-panel:#222327;--lg-ctl:#3c3d43;--lg-panel-fx:none;--lg-ctl-fx:none;--card:#2c2c2e;--tile:#343338}
+ .pip .chip{background:#18191d;-webkit-backdrop-filter:none;backdrop-filter:none}}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+/* embed (?embed=1 sau WebView-ul aplicatiei de tableta): ramane harta cu ce sta pe ea (note, scara, atribuire, video);
+   panourile, filele si butoanele hartii sunt desenate de aplicatie, care spune paginii cat loc liber are (--emb-*) */
+body.embed{-webkit-user-select:none;user-select:none;-webkit-touch-callout:none;touch-action:none}
+body.embed #fleet,body.embed #alerts,body.embed #tabs,body.embed #open-fleet,body.embed #open-alerts,body.embed #mapctl{display:none!important}
+body.embed #stage{position:fixed!important;left:var(--emb-l,12px)!important;right:var(--emb-r,12px)!important;top:var(--emb-t,12px)!important;bottom:var(--emb-b,12px)!important}
+/* coloana butoanelor hartii ramane rezervata (butoanele aplicatiei stau peste ea); notele coboara sub butonul "Fleet" al aplicatiei */
+body.embed #s-right{min-width:48px}
+body.embed #s-notes{margin-top:var(--emb-n,0px)}
 </style></head><body class="__BODY_CLASS__">
-<nav id="rail">
-<svg class="brand" viewBox="0 0 38 38" aria-label="Sta\u021bie de baz\u0103"><circle cx="19" cy="19" r="18" fill="#1c2d20" stroke="#b4b2a4" stroke-width="1"/>
-<path d="M6 27 14.5 13l5 8 3.5-5L32 27Z" fill="none" stroke="#f2e8d5" stroke-width="1.8" stroke-linejoin="round"/><circle cx="25.5" cy="10" r="2.4" fill="#e8692b" stroke="none"/></svg>
-<button data-lay="split" title="Hart\u0103 \u0219i video" onclick="setLay('split')"><svg viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="M3 13h18"/></svg></button>
-<button data-lay="map" title="Doar harta" onclick="setLay('map')"><svg viewBox="0 0 24 24"><path d="M9 4 3 6.5v13.5l6-2.5 6 2.5 6-2.5V4l-6 2.5Z"/><path d="M9 4v13.5M15 6.5V20"/></svg></button>
-<button data-lay="video" title="Doar video" onclick="setLay('video')"><svg viewBox="0 0 24 24"><rect x="3" y="6" width="13" height="12" rx="2"/><path d="m16 10.5 5-3v9l-5-3"/></svg></button>
-<div class="grow"></div><div class="link" id="link"><i></i><span>LIVE</span></div></nav>
-<div id="left"><div id="mapwrap"><div id="map"></div>
-<div class="float" id="brandcard"><b>Sta\u021bie de baz\u0103</b><span>Detec\u021bie \u00b7 Alert\u0103 \u00b7 Interven\u021bie</span></div>
-<div id="mapbar"><span class="seg" id="baseseg"><button data-base="teren" onclick="setBase('teren')" disabled>Teren</button><button data-base="sat" onclick="setBase('sat')">Satelit</button><button data-base="osm" onclick="setBase('osm')">Hart\u0103</button></span>
-<span class="seg"><button id="b2d" onclick="set3d(false)">2D</button><button id="b3d" onclick="set3d(true)" disabled>3D</button></span>
-<button class="btn" onclick="fitRoute()">\u00cencadreaz\u0103 traseul</button></div>
-<div id="mapnote" hidden></div></div>
-<div id="strip"></div>
-<div id="video">__VIDEO__</div></div>
-<aside id="side"><div id="stats"><div class="stat" id="st-al"><span>Alerte active</span><b>0</b></div>
-<div class="stat" id="st-dr"><span>Drone active</span><b>0/0</b></div><div class="stat" id="st-up"><span>Actualizat</span><b>--:--</b></div></div>
-<h2>Alerte</h2><div id="alerts"></div><h2>Drone</h2><div id="drones"></div>
-<h2>Ultimele pachete radio (20 de octe\u021bi)</h2><pre id="raw"></pre></aside>
+<h1 class="vh">Runner Safety Base Station</h1>
+<div class="vh" role="status" id="say"></div>
+<div id="map"></div>
+<main id="ui">
+<section class="sheet" id="fleet" aria-labelledby="h-fleet">
+<header class="shead"><h2 id="h-fleet">Fleet</h2>
+<button class="round collapse" aria-label="Collapse fleet panel" title="Collapse" onclick="panel('fleet',false)"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M15 6l-6 6 6 6"/></svg></button></header>
+<div class="scroll"><div id="dlist"></div>
+<ul class="legend" id="legend" aria-label="Map legend"><li><i class="lg"></i>Drone</li><li><i class="lg r"></i>Alert to review</li><li><i class="lg c"></i>Confirmed alert</li></ul>
+<details class="radio"><summary>Last Radio Packets</summary><pre id="raw"></pre></details></div>
+</section>
+<div id="stage">
+<div id="s-notes">
+<button class="ctl glass" id="open-fleet" aria-label="Open fleet panel" title="Fleet" onclick="panel('fleet',true)"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M10 12a2 2 0 1 0 4 0a2 2 0 1 0-4 0 M10.6 10.6L7.3 7.3 M13.4 10.6l3.3-3.3 M10.6 13.4l-3.3 3.3 M13.4 13.4l3.3 3.3 M3 5.5a2.5 2.5 0 1 0 5 0a2.5 2.5 0 1 0-5 0 M16 5.5a2.5 2.5 0 1 0 5 0a2.5 2.5 0 1 0-5 0 M3 18.5a2.5 2.5 0 1 0 5 0a2.5 2.5 0 1 0-5 0 M16 18.5a2.5 2.5 0 1 0 5 0a2.5 2.5 0 1 0-5 0"/></svg></button>
+<div class="notice bad" id="n-link" role="status" hidden><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 18v-2 M10 18v-6 M15 18V8 M20 18V4 M3 4l18 17"/></svg>
+<span><b>Station Not Responding</b><small>Trying again every second. The map shows the last known positions.</small></span></div>
+<div class="notice" id="n-map" role="status" hidden><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4l9 5-9 5-9-5z M3 14l9 5 9-5"/></svg>
+<span><b id="n-map-t"></b><small id="n-map-d"></small></span></div>
+</div>
+<div id="s-right">
+<button class="ctl glass" id="open-alerts" aria-label="Open alerts panel" title="Alerts" onclick="panel('alerts',true)"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4a6 6 0 0 0-6 6v4l-2 3h16l-2-3v-4a6 6 0 0 0-6-6z M10 20h4"/></svg><b class="badge" id="ab" hidden></b></button>
+<div id="mapctl">
+<div class="ctl-wrap"><div class="ctl-group glass" role="group" aria-label="Map view">
+<button id="bbase" aria-label="Map style" title="Map style" aria-haspopup="menu" aria-expanded="false" onclick="baseMenu()"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4l9 5-9 5-9-5z M3 14l9 5 9-5"/></svg></button>
+<button id="b3d" aria-label="3D relief" title="3D relief" aria-pressed="false" onclick="set3d(!is3d)" disabled>3D</button></div>
+<div class="menu" id="basemenu" role="menu" aria-label="Map style" hidden>
+<button role="menuitemradio" aria-checked="false" data-base="teren" onclick="setBase('teren');baseMenu(false)" disabled>Terrain<svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg></button>
+<button role="menuitemradio" aria-checked="false" data-base="sat" onclick="setBase('sat');baseMenu(false)">Satellite<svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg></button>
+<button role="menuitemradio" aria-checked="false" data-base="osm" onclick="setBase('osm');baseMenu(false)">Map<svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg></button></div></div>
+<button class="ctl glass" id="bfit" aria-label="Show the whole route" title="Show the whole route" onclick="fitRoute()" disabled><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 9V5h4 M16 5h4v4 M20 15v4h-4 M8 19H4v-4"/></svg></button>
+</div></div>
+<div id="s-foot"></div>
+__VIDEO__
+</div>
+<section class="sheet" id="alerts" aria-labelledby="h-alerts">
+<header class="shead"><h2 id="h-alerts">Alerts</h2>
+<button class="round collapse" aria-label="Collapse alerts panel" title="Collapse" onclick="panel('alerts',false)"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 6l6 6-6 6"/></svg></button>
+<div class="stats"><div><b id="st-al">0<span class="u">ALERTS</span></b><small>to review</small></div><i></i>
+<div><b id="st-dr">0/0<span class="u">DRONES</span></b><small>live</small></div><i></i>
+<div><b id="st-up">--:--:--</b><small>last update</small></div></div></header>
+<div class="scroll" id="alist"></div>
+</section>
+</main>
+<nav id="tabs" aria-label="Panels">
+<button data-tab="alerts" onclick="setTab('alerts')"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4a6 6 0 0 0-6 6v4l-2 3h16l-2-3v-4a6 6 0 0 0-6-6z M10 20h4"/></svg>Alerts<b class="badge" id="tb" hidden></b></button>
+<button data-tab="fleet" onclick="setTab('fleet')"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M10 12a2 2 0 1 0 4 0a2 2 0 1 0-4 0 M10.6 10.6L7.3 7.3 M13.4 10.6l3.3-3.3 M10.6 13.4l-3.3 3.3 M13.4 13.4l3.3 3.3 M3 5.5a2.5 2.5 0 1 0 5 0a2.5 2.5 0 1 0-5 0 M16 5.5a2.5 2.5 0 1 0 5 0a2.5 2.5 0 1 0-5 0 M3 18.5a2.5 2.5 0 1 0 5 0a2.5 2.5 0 1 0-5 0 M16 18.5a2.5 2.5 0 1 0 5 0a2.5 2.5 0 1 0-5 0"/></svg>Fleet</button>
+<button data-tab="map" onclick="setTab('map')"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 4L3 6v14l6-2 6 2 6-2V4l-6 2-6-2z M9 4v14 M15 6v14"/></svg>Map</button>
+</nav>
 <script>
 const CFG=__MAP_CONFIG__;
-const NAMES={FALLEN:"Om c\u0103zut",X_SIGN:"Semnal de ajutor"};
+const NAMES={FALLEN:"Fallen Runner",X_SIGN:"X Sign"};
 const $=id=>document.getElementById(id);
+const PATHS={check:'M5 12.5l4.5 4.5L19 7.5',bell:'M12 4a6 6 0 0 0-6 6v4l-2 3h16l-2-3v-4a6 6 0 0 0-6-6z M10 20h4',
+ drone:'M10 12a2 2 0 1 0 4 0a2 2 0 1 0-4 0 M10.6 10.6L7.3 7.3 M13.4 10.6l3.3-3.3 M10.6 13.4l-3.3 3.3 M13.4 13.4l3.3 3.3 M3 5.5a2.5 2.5 0 1 0 5 0a2.5 2.5 0 1 0-5 0 M16 5.5a2.5 2.5 0 1 0 5 0a2.5 2.5 0 1 0-5 0 M3 18.5a2.5 2.5 0 1 0 5 0a2.5 2.5 0 1 0-5 0 M16 18.5a2.5 2.5 0 1 0 5 0a2.5 2.5 0 1 0-5 0',
+ chev:'M9 6l6 6-6 6',bang:'M12 6v7 M12 17v.5',x:'M7 7l10 10 M17 7L7 17',batt:'M3 8h15v8H3z M21 11v2',
+ phone:'M5 4h4l2 5-2.5 1.5a11 11 0 0 0 5 5L15 13l5 2v4a2 2 0 0 1-2 2A16 16 0 0 1 3 6a2 2 0 0 1 2-2z',kit:'M4 8h16v11H4z M9 8V5h6v3 M12 11v5 M9.5 13.5h5'};
+const ic=n=>'<svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="'+PATHS[n]+'"/></svg>';
+const reduceMq=matchMedia('(prefers-reduced-motion: reduce)');let reduce=reduceMq.matches;reduceMq.addEventListener('change',e=>{reduce=e.matches;});
 let map=null,fx=null,has3d=false,is3d=false,demState='pending',base='osm',routeBounds=null,routeCoords=[],userMoved=false;
 let markers={},selected=null,lastAlert=0,lastState=null;
+// Aplicatia de tableta (folderul tablet/, Expo) incarca pagina intr-un WebView doar pentru harta: modul "embed".
+// Pagina ii spune ce s-a atins pe harta si in ce stare e harta (tell); aplicatia comanda prin window.station.
+const RNW=window.ReactNativeWebView,embed=!!RNW||/[?&]embed=1/.test(location.search);let embPad=0,lastMapMsg='',mapMsgQ=false;
+if(embed)document.body.classList.add('embed');
+function tell(o){if(RNW)try{RNW.postMessage(JSON.stringify(o));}catch(e){}}
+function tellMap(){if(!RNW)return;
+ const o={type:'map',ok:!!map,base,is3d,has3d,fit:!!routeCoords.length,bearing:map?Math.round(map.getBearing()):0,kitSpeed:CFG.kitSpeed,
+  bases:[...document.querySelectorAll('#basemenu [data-base]')].filter(b=>!b.hidden&&!b.disabled).map(b=>b.dataset.base),
+  legend:[...$('legend').children].map(li=>{const i=li.firstElementChild,c=(i.getAttribute('class')||'').replace('lg','').trim();
+   return {k:i.tagName.toLowerCase()==='svg'?'sector':c||'drone',t:li.textContent};})};
+ const j=JSON.stringify(o);if(j===lastMapMsg)return;lastMapMsg=j;try{RNW.postMessage(j);}catch(e){}}
+function tellMapSoon(){if(mapMsgQ)return;mapMsgQ=true;requestAnimationFrame(()=>{mapMsgQ=false;tellMap();});}
+window.station={
+ select(key,fly){selected=key||null;if(lastState){render(lastState);try{drawMarkers(lastState);}catch(e){}}
+  if(fly&&selected&&map&&markers[selected]){const p=markers[selected].getLngLat();userMoved=true;camTo({center:[p.lng,p.lat]},600);}},
+ base(m){setBase(m);tellMap();},
+ d3(on){set3d(!!on);tellMap();},
+ fit(){fitRoute();},
+ north(){if(map)camTo({bearing:0},600);},
+ // loc liber in jurul hartii (px), marginea de jos a camerei (cand aplicatia are un panou jos) si cat coboara notele
+ insets(t,r,b,l,pad,notes){const st=document.documentElement.style;[['t',t],['r',r],['b',b],['l',l],['n',notes]].forEach(x=>st.setProperty('--emb-'+x[0],Math.max(0,x[1]||0)+'px'));
+  const was=embPad;embPad=Math.max(0,Math.round(pad||0));if(!map)return;
+  if(was!==embPad)syncPad();else if(!userMoved&&routeCoords.length)fitRoute(450);}
+};
 
-// ---------- aspect ----------
-function setLay(l){['split','map','video'].forEach(x=>document.body.classList.toggle('lay-'+x,x===l));
- document.querySelectorAll('#rail [data-lay]').forEach(b=>b.classList.toggle('on',b.dataset.lay===l));
- if(map)setTimeout(()=>map.resize(),60);}
+// ---------- panouri ----------
+// Pe ecran lat panourile se strang intr-un buton rotund; pe ecran ingust (tableta) se aleg din bara de file.
+function setTab(t){document.body.dataset.tab=t;$('tabs').style.setProperty('--tab',Math.max(0,['alerts','fleet','map'].indexOf(t)));
+ document.querySelectorAll('#tabs button').forEach(b=>{const on=b.dataset.tab===t;b.classList.toggle('on',on);
+  if(on)b.setAttribute('aria-current','page');else b.removeAttribute('aria-current');});syncPad();}
+// Pe ecran ingust harta ramane pe tot ecranul, sub panoul de sticla. Marginea de jos a camerei (padding) tine "centrul" hartii
+// in zona care se vede deasupra panoului, exact unde era cand harta se oprea la marginea lui.
+const narrow=matchMedia('(max-width:959px)');
+function syncPad(){if(!map)return;const mr=map.getContainer().getBoundingClientRect(),fr=$('stage').getBoundingClientRect();
+ const b=embed?embPad:(narrow.matches&&document.body.dataset.tab!=='map'?Math.max(0,Math.round(mr.bottom-fr.bottom-42)):0);
+ if((map.getPadding().bottom||0)===b)return;
+ map.setPadding({top:0,left:0,right:0,bottom:b});
+ // zona vizibila s-a schimbat (alta fila, tableta rotita, bara Safari): cat timp omul n-a miscat harta, traseul se reincadreaza
+ if(!userMoved&&routeCoords.length)fitRoute(0);}
+let fleetTouched=false;
+function panel(name,show){document.body.classList.toggle(name+'-off',!show);if(name==='fleet')fleetTouched=true;
+ const t=show?document.querySelector('#'+name+' .collapse'):$('open-'+name);if(t)t.focus();
+ // un panou deschis sau strans schimba locul liber al hartii: traseul se reincadreaza, daca omul n-a miscat harta
+ if(map&&!userMoved&&routeCoords.length)fitRoute(450);}
+// Pe laptop mic sau tableta culcata (960-1199px) flota sta stransa, ca harta sa aiba loc langa alerte. Regula urmeaza
+// latimea (tableta rotita, fereastra redimensionata) pana cand omul deschide sau strange el panoul.
+const midW=matchMedia('(min-width:960px) and (max-width:1199px)');
+if(midW.matches)document.body.classList.add('fleet-off');
+midW.addEventListener('change',e=>{if(fleetTouched)return;document.body.classList.toggle('fleet-off',e.matches);
+ requestAnimationFrame(()=>{if(map&&!userMoved&&routeCoords.length)fitRoute(0);});});
+function baseMenu(open){const m=$('basemenu');if(open===undefined)open=m.hidden;m.hidden=!open;$('bbase').setAttribute('aria-expanded',open);}
+document.addEventListener('click',e=>{if(!e.target.closest('.ctl-wrap'))baseMenu(false);});
+document.addEventListener('keydown',e=>{if(e.key==='Escape'&&!$('basemenu').hidden){baseMenu(false);$('bbase').focus();}});
 
 // ---------- harta ----------
-function note(msg){$('mapnote').textContent=msg;$('mapnote').hidden=!msg;}
-function mapFail(msg){map=null;$('mapbar').hidden=true;$('strip').hidden=true;
- $('map').innerHTML='<div id="mapmsg"></div>';$('mapmsg').textContent=msg;}
+function note(title,text){$('n-map').hidden=!title;$('n-map-t').textContent=title||'';$('n-map-d').textContent=text||'';}
+function mapFail(text){map=null;$('mapctl').hidden=true;$('s-foot').hidden=true;$('map').style.background='#1b1c1f';note('Map Unavailable',text);}
 function initMap(){
- if(!window.maplibregl){mapFail('Harta indisponibil\u0103 (biblioteca de hart\u0103 nu s-a \u00eenc\u0103rcat). Alertele r\u0103m\u00e2n \u00een panoul din dreapta.');return;}
+ if(!window.maplibregl){mapFail("The map library didn't load. Alerts still work in the panel.");return;}
  // Ordinea straturilor (de jos in sus): sol, detalii pe sol, traseu, obiecte 3D, nume. Reperele "a-*" tin locurile.
  const off={visibility:'none'},anchor=id=>({id,type:'background',layout:off});
  const sources={osm:{type:'raster',tiles:[CFG.base.tiles],tileSize:256,maxzoom:19,attribution:CFG.base.attribution}};
@@ -212,18 +466,26 @@ function initMap(){
  if(CFG.vector.glyphs)style.glyphs=CFG.vector.glyphs;
  try{map=new maplibregl.Map({container:'map',center:CFG.center,zoom:12,maxPitch:80,attributionControl:false,style,
    canvasContextAttributes:{antialias:true}});   // margini netede la copaci si cladiri
- }catch(e){mapFail('Harta indisponibil\u0103 pe acest browser (WebGL). Alertele r\u0103m\u00e2n \u00een panoul din dreapta.');return;}
- map.addControl(new maplibregl.NavigationControl({visualizePitch:true}),'top-right');
- map.addControl(new maplibregl.ScaleControl({maxWidth:140,unit:'metric'}),'bottom-left');
- map.addControl(new maplibregl.AttributionControl({compact:false}),'bottom-right');
+ }catch(e){mapFail("This browser can't draw the map (WebGL). Alerts still work in the panel.");return;}
+ // Controalele MapLibre stau in zona libera dintre panouri, nu in colturile hartii (acolo ar ajunge sub panouri).
+ // Atribuirea porneste desfacuta si se strange intr-un buton "i" la prima miscare a hartii; un click o desface la loc.
+ note('Loading the Map','Drones and alerts already update in the panels.');
+ syncPad();
+ const slot=(c,id)=>$(id).appendChild(c.onAdd(map));
+ slot(new maplibregl.NavigationControl({showZoom:false,visualizePitch:true}),'mapctl');
+ slot(new maplibregl.ScaleControl({maxWidth:110,unit:'metric'}),'s-foot');
+ slot(new maplibregl.AttributionControl({compact:true}),'s-foot');
+ // atribuirea sta desfacuta la inceput, apoi se strange la butonul "i" (ca la primul drag), ca sa nu acopere harta
+ map.once('load',()=>setTimeout(()=>{const a=document.querySelector('#s-foot .maplibregl-ctrl-attrib');
+  if(a&&a.classList.contains('maplibregl-compact')&&!a.matches(':hover,:focus-within')){a.classList.remove('maplibregl-compact-show');a.removeAttribute('open');}},8000));
  map.on('dragstart',()=>{userMoved=true;camAnim++;});map.on('wheel',()=>{userMoved=true;camAnim++;});
  map.on('error',e=>{if(e&&e.sourceId&&String(e.sourceId).startsWith('dem'))probeDem();});
  // MapLibre ascunde numele si markerele aflate in spatele reliefului dupa o "harta de adancime" pe care o reface doar
  // cand se misca camera. Daca relieful se incarca dupa ce camera s-a oprit, ele raman ascunse: o cerem din nou la fiecare
  // tigla de relief sosita. (Camp intern al MapLibre 5.24; daca dispare intr-o versiune noua, linia nu mai face nimic.)
  map.on('data',e=>{if(e.sourceId==='dem'&&e.tile){const f=map.painter&&map.painter.terrainFacilitator;if(f&&'depthDirty' in f)f.depthDirty=true;}});
- map.on('load',()=>{setBase('osm');loadRoute();probeDem();if(lastState)drawMarkers(lastState);});
- $('b2d').className='on';
+ map.on('moveend',declutter);map.on('resize',syncPad);if(RNW)map.on('rotate',tellMapSoon);
+ map.on('load',()=>{note();syncPad();setBase('osm');loadRoute();probeDem();if(lastState)drawMarkers(lastState);});
 }
 // Fundal: "teren" (sol desenat de shader din relief, cu copaci si cladiri 3D), "sat" (acelasi relief, culori din satelit),
 // "osm" (harta clasica; tot ea ramane cand relieful nu se incarca).
@@ -232,7 +494,7 @@ function setBase(m){if(!map)return;const g=!!(fx&&fx.ground);
  const vis=(id,on)=>{if(map.getLayer(id))map.setLayoutProperty(id,'visibility',on?'visible':'none');};
  vis('osm',m==='osm');vis('sat',m==='sat'&&!g);vis('hills',m==='osm'||!g);
  if(fx)fx.setMode(m);
- document.querySelectorAll('#baseseg button').forEach(b=>b.classList.toggle('on',b.dataset.base===m));}
+ document.querySelectorAll('#basemenu [data-base]').forEach(b=>b.setAttribute('aria-checked',b.dataset.base===m));}
 // Relieful se activeaza doar dupa ce o tigla DEM de proba chiar se incarca; altfel ramanem pe 2D.
 let probing=false;
 function probeDem(){if(probing||demState==='failed'||!map)return;probing=true;
@@ -253,7 +515,7 @@ function enableDem(){if(has3d||demState==='failed'||!map)return;
  }catch(e){demFail();return;}
  has3d=true;demState='ok';$('b3d').disabled=false;
  // Aspectul "teren" e optional: fara map_fx.js (sau fara WebGL2) raman harta clasica si satelitul, tot in 3D.
- if(CFG.fx.enabled&&window.MapFX){try{fx=MapFX.attach(map,CFG,{route:()=>routeCoords});}catch(e){console.warn('aspectul teren nu porne\u0219te:',e);fx=null;}}
+ if(CFG.fx.enabled&&window.MapFX){try{fx=MapFX.attach(map,CFG,{route:()=>routeCoords});}catch(e){console.warn('terrain look did not start:',e);fx=null;}}
  document.querySelector('[data-base=teren]').disabled=!(fx&&fx.ground);
  setBase(CFG.defaultBase);set3d(true);if(!userMoved)fitRoute(0);}
 function demFail(){if(demState==='failed')return;demState='failed';camAnim++;clampGround(true);
@@ -261,17 +523,17 @@ function demFail(){if(demState==='failed')return;demState='failed';camAnim++;cla
  if(map){try{map.setTerrain(null);if(map.getLayer('hills'))map.removeLayer('hills');
   ['dem','dem-hs'].forEach(s=>{if(map.getSource(s))map.removeSource(s);});}catch(e){}
   map.easeTo({pitch:0,bearing:0,duration:300});}
- has3d=false;is3d=false;$('b3d').disabled=true;$('b3d').className='';$('b2d').className='on';
- $('b3d').title='Relief indisponibil';document.querySelector('[data-base=teren]').disabled=true;
+ has3d=false;is3d=false;$('b3d').disabled=true;$('b3d').setAttribute('aria-pressed','false');
+ $('b3d').title='Relief unavailable';document.querySelector('[data-base=teren]').disabled=true;
  if(map)setBase(base==='sat'?'sat':'osm');
- note('Relief indisponibil \u2014 hart\u0103 2D. Dronele \u0219i alertele r\u0103m\u00e2n active.');}
+ note('Showing the Flat Map',"Relief didn't load. Drones and alerts still update.");}
 // ---------- camera ----------
 // Cu relief, camera priveste un punct de pe teren (centrul) de la o distanta data de zoom. Mutarile facute de pagina
 // spun explicit si altitudinea acelui punct: lasata sa o ghiceasca, harta o ia drept 0 pana se incarca relieful si
 // camera ajunge prea jos. Cat dureaza mutarea tinem altitudinea noi; la final o preia din nou harta.
 let camAnim=0;
 const clampGround=on=>{if(map&&map.setCenterClampedToGround)map.setCenterClampedToGround(on);};
-function camTo(t,ms){if(!map)return;const id=++camAnim,dur=document.hidden?0:(ms===undefined?600:ms);
+function camTo(t,ms){if(!map)return;const id=++camAnim,dur=document.hidden||reduce?0:(ms===undefined?600:ms);
  if(!is3d||!map.getTerrain()){const o=Object.assign({duration:dur},t);delete o.elevation;map.easeTo(o);return;}
  const c=map.getCenter(),s={x:c.lng,y:c.lat,z:map.getZoom(),p:map.getPitch(),b:map.getBearing(),e:map.getCenterElevation?map.getCenterElevation():0};
  const g=t.center||[s.x,s.y],e=t.elevation===undefined?(map.queryTerrainElevation(g)||s.e):t.elevation,z=t.zoom===undefined?s.z:t.zoom,p=t.pitch===undefined?s.p:t.pitch;
@@ -289,18 +551,24 @@ function whenElev(g,fn){let n=0;const t=()=>{if(!map||!is3d)return;
 function set3d(on){if(!map||(on&&!has3d))return;
  camAnim++;clampGround(true);
  const c=map.getCenter();is3d=on;map.setTerrain(on?{source:'dem',exaggeration:CFG.dem.exaggeration}:null);
- $('b3d').className=on?'on':'';$('b2d').className=on?'':'on';
+ $('b3d').setAttribute('aria-pressed',on);
  if(!userMoved&&routeCoords.length){fitRoute(600);return;}
  if(!on){map.easeTo({center:c,pitch:0,bearing:0,duration:600});return;}
  whenElev([c.lng,c.lat],()=>camTo({center:[c.lng,c.lat],pitch:CFG.pitch,bearing:CFG.bearing},600));}
 let elevTries=0,refit=false;
 function fitRoute(ms){fitCoords(routeCoords,ms,true);}
-// Incadreaza un sir de puncte [lon, lat] in zona libera a hartii (fara titlu si fara butoane).
-function fitCoords(C,ms,isRoute){if(!map||!C||!C.length)return;const dur=ms===undefined?800:ms;
- const el=map.getContainer(),W0=el.clientWidth,H0=el.clientHeight;
- const pad={t:Math.min(105,H0*.25),b:Math.min(110,H0*.2),l:70,r:Math.min(130,W0*.15)};
+// Incadreaza un sir de puncte [lon, lat] in zona libera a hartii: cea dintre panouri, fara butoane si fara video.
+function fitCoords(C,ms,isRoute){if(!map||!C||!C.length)return;const dur=reduce?0:(ms===undefined?800:ms);
+ // mr = partea hartii in care lucreaza camera: toata harta, mai putin marginea pusa de syncPad (panoul de jos, pe tableta)
+ const el=map.getContainer(),m0=el.getBoundingClientRect(),tp=map.getPadding(),fr=$('stage').getBoundingClientRect();
+ const mr={top:m0.top+(tp.top||0),bottom:m0.bottom-(tp.bottom||0),left:m0.left+(tp.left||0),right:m0.right-(tp.right||0)},W0=mr.right-mr.left,H0=mr.bottom-mr.top;
+ const pad={t:fr.top-mr.top+Math.min(70,H0*.12),b:mr.bottom-fr.bottom+Math.min(100,H0*.16),l:fr.left-mr.left+50,r:mr.right-fr.right+80};
+ // caseta video sta peste harta: traseul se incadreaza pe langa ea, pe latura unde pierde mai putin loc
+ const v=$('video');if(v&&v.offsetWidth){const vr=v.getBoundingClientRect(),g=16;
+  if(vr.height/fr.height<=vr.width/fr.width){if(vr.top+vr.height/2<fr.top+fr.height/2)pad.t=Math.max(pad.t,vr.bottom-mr.top+g);else pad.b=Math.max(pad.b,mr.bottom-vr.top+g);}
+  else if(vr.left+vr.width/2<fr.left+fr.width/2)pad.l=Math.max(pad.l,vr.right-mr.left+g);else pad.r=Math.max(pad.r,mr.right-vr.left+g);}
  if(!is3d){const b=new maplibregl.LngLatBounds();C.forEach(c=>b.extend(c));
-  map.fitBounds(b,{padding:{top:pad.t,bottom:pad.b*.6,left:pad.l,right:pad.r+60},pitch:0,bearing:0,maxZoom:16.5,duration:dur});return;}
+  map.fitBounds(b,{padding:{top:pad.t,bottom:pad.b,left:pad.l,right:pad.r},pitch:0,bearing:0,maxZoom:16.5,duration:dur});return;}
  // In 3D calculam singuri, cu proiectia camerei (fitBounds nu tine cont de relief si de perspectiva). Coordonate locale
  // in metri, rotite dupa directia camerei: x = dreapta ecranului, y = "inainte", z = altitudinea (cea exagerata, cum o
  // deseneaza harta). Cautam punctul de pe teren (tx,ty) spre care priveste camera si distanta d, astfel incat punctele
@@ -313,8 +581,8 @@ function fitCoords(C,ms,isRoute){if(!map||!C||!C.length)return;const dur=ms===un
  // cat timp relieful inca se incarca, altitudinile sunt aproximative: refacem incadrarea cand harta s-a linistit
  const full=hn&&map.isSourceLoaded('dem');
  if(full)elevTries=0;else if(isRoute&&!refit&&elevTries++<4){refit=true;map.once('idle',()=>{refit=false;if(is3d&&!userMoved)fitRoute(0);});}
- const W=W0-pad.l-pad.r,H=H0-pad.t-pad.b,ox=(pad.l-pad.r)/2,oy=(pad.t-pad.b)/2;
- const camPx=H0/2/Math.tan(map.getVerticalFieldOfView()*k/2);
+ const W=Math.max(120,W0-pad.l-pad.r),H=Math.max(120,H0-pad.t-pad.b),ox=(pad.l-pad.r)/2,oy=(pad.t-pad.b)/2;
+ const camPx=el.clientHeight/2/Math.tan(map.getVerticalFieldOfView()*k/2);
  const lonlat=(x,y)=>{const e=x*cb+y*sb,n=-x*sb+y*cb;return [lo+e/(k*R*cosl),la+n/(k*R)];};
  const h=hn?hs/hn:0;let tx=0,ty=0,d=3000;                 // camera priveste spre (tx,ty) la altitudinea medie a traseului
  for(let i=0;i<40;i++){let x0=1e9,x1=-1e9,y0=1e9,y1=-1e9;
@@ -338,15 +606,15 @@ function label(lonlat,cls,text){const el=document.createElement('div');
  new maplibregl.Marker({element:el,anchor:'center',opacityWhenCovered:'0.7'}).setLngLat(lonlat).addTo(map);}
 function lineKm(c){let m=0;for(let i=1;i<c.length;i++){const a=c[i-1],b=c[i],k=Math.PI/180,
   x=(b[0]-a[0])*k*Math.cos((a[1]+b[1])/2*k),y=(b[1]-a[1])*k;m+=Math.hypot(x,y)*6371000;}
- return (m/1000).toFixed(1).replace('.',',')+' km';}
-function step(icon,top,val,go){const el=document.createElement(go?'button':'div');el.className='step';
- el.innerHTML='<i class="lg '+icon+'"></i><span><div class="t"></div><div class="v"></div></span>';
- el.querySelector('.t').textContent=top;el.querySelector('.v').textContent=val;
- if(go)el.onclick=()=>{userMoved=true;go();};$('strip').appendChild(el);}
-function legend(){step('dot','Marker','Dron\u0103');step('dot alert','Marker','Alert\u0103');}
+ return (m/1000).toFixed(1)+' km';}
+function legend(cls,text){const li=document.createElement('li');
+ // sectorul fara voluntari: aceeasi linie intrerupta ca pe harta (inchisa la culoare, pe margine deschisa)
+ li.innerHTML=(cls==='sector'?'<svg class="lg" viewBox="0 0 22 7" aria-hidden="true"><rect width="22" height="7" rx="3.5" fill="#fffaf0"/><path d="M2.5 3.5h4 M9 3.5h4 M15.5 3.5h4" stroke="#1f2421" stroke-width="3"/></svg>'
+  :'<i class="lg '+cls+'"></i>')+'<span></span>';
+ li.lastChild.textContent=text;$('legend').appendChild(li);}
 async function loadRoute(){let g;
  try{const r=await fetch(CFG.route);if(!r.ok)throw 0;g=await r.json();}
- catch(e){step('','Traseu','indisponibil');legend();return;}
+ catch(e){kitLayers();return;}
  const role=f=>(f.properties||{}).role,lines=g.features.filter(f=>f.geometry.type==='LineString');
  const main=lines.find(f=>role(f)==='route')||lines[0];
  map.addSource('route',{type:'geojson',data:g});
@@ -357,17 +625,17 @@ async function loadRoute(){let g;
  map.addLayer({id:'sector-casing',type:'line',source:'route',filter:isSector,layout:round,paint:{'line-color':'#fffaf0','line-width':7.5}},'a-top');
  map.addLayer({id:'sector-line',type:'line',source:'route',filter:isSector,paint:{'line-color':'#1f2421','line-width':4.5,'line-dasharray':[1.4,1.1]}},'a-top');
  if(main){const b=new maplibregl.LngLatBounds();main.geometry.coordinates.forEach(c=>b.extend(c));routeBounds=b;routeCoords=main.geometry.coordinates;
-  const p=main.properties||{};step('',p.demo?'Traseu demo':'Traseu',(p.demo?'':(p.name||'')+' \u00b7 ')+lineKm(main.geometry.coordinates),()=>fitRoute());}
+  legend('route',((main.properties||{}).name||'Race route')+' \u00b7 '+lineKm(routeCoords));$('bfit').disabled=false;}
  g.features.forEach(f=>{const p=f.properties||{},c=f.geometry.coordinates;
-  if(f.geometry.type==='Point'){const acc=p.role==='access';label(c,acc?'access':'',p.name||'');
-   step('dot '+(acc?'access':'start'),acc?'Acces':'Punct',p.name||'',()=>camTo({center:c,zoom:Math.max(map.getZoom(),15.3)},800));}
-  else if(p.role==='no_volunteers'){label(c[Math.floor(c.length/2)],'sector',p.name||'Sector f\u0103r\u0103 voluntari');
-   step('sector',p.name||'Sector f\u0103r\u0103 voluntari',lineKm(c),()=>fitCoords(c,800));}});
- legend();if(fx&&fx.trees)fx.trees.refresh();if(main&&!userMoved)fitRoute(0);}
+  if(f.geometry.type==='Point')label(c,p.role==='access'?'access':'',p.name||'');
+  else if(p.role==='no_volunteers'){const n=p.name||'No-volunteer sector';label(c[Math.floor(c.length/2)],'sector',n);legend('sector',n+' \u00b7 '+lineKm(c));}});
+ kitLayers();if(fx&&fx.trees)fx.trees.refresh();if(main&&!userMoved)fitRoute(0);}
 
-// ---------- drone si alerte ----------
+// ---------- drone si alerte pe harta ----------
 function hasPos(o){return (o.lat||o.lon)&&Math.abs(o.lat)<=90&&Math.abs(o.lon)<=180;}
-function upsert(key,o,cls,title,sub){
+function lost(s,d){return s.now-d.seen>=6;}
+function meters(a,b){const k=Math.PI/180;return Math.hypot((b.lon-a.lon)*k*Math.cos((a.lat+b.lat)/2*k),(b.lat-a.lat)*k)*6371000;}
+function upsert(key,o,cls,inner,chip,z){
  if(!hasPos(o)){if(markers[key]){markers[key].remove();delete markers[key];}return;}
  let m=markers[key];
  if(!m){const el=document.createElement('div');el.innerHTML='<div><i></i><span></span></div>';
@@ -375,49 +643,185 @@ function upsert(key,o,cls,title,sub){
   // dronele si alertele raman complet vizibile si cand relieful le-ar acoperi
   m=markers[key]=new maplibregl.Marker({element:el,anchor:'center',opacityWhenCovered:'1'}).setLngLat([o.lon,o.lat]).addTo(map);}
  else m.setLngLat([o.lon,o.lat]);          // doar muta markerul; camera nu se atinge
- const el=m.getElement(),box=el.firstChild,sp=box.querySelector('span');
- box.className='mk '+cls+(selected===key?' sel':'');el.style.zIndex=selected===key?3:(cls.includes('alert')?2:1);
- sp.textContent=title;if(sub){const s=document.createElement('small');s.textContent=sub;sp.appendChild(s);}}
-function lost(s,d){return s.now-d.seen>=6;}
+ const el=m.getElement(),box=el.firstChild,c='mk '+cls+(selected===key?' sel':''),sig=c+'|'+inner+'|'+chip;
+ el.style.zIndex=selected===key?5:z;if(box._sig===sig)return;box._sig=sig;
+ box.className=c;box.firstChild.innerHTML=inner;box.lastChild.textContent=chip;box.lastChild.hidden=!chip;}
 function drawMarkers(s){if(!map)return;const keep={};
- Object.values(s.drones).forEach(d=>{keep['d'+d.id]=1;
-  upsert('d'+d.id,d,(d.sim?'sim ':'')+(lost(s,d)?'lost':''),'Dron\u0103 '+d.id,[d.sim?'Simulat':'',lost(s,d)?'F\u0103r\u0103 semnal':''].filter(Boolean).join(' \u00b7 '));});
+ Object.values(s.drones).forEach(d=>{const L=lost(s,d);keep['d'+d.id]=1;
+  upsert('d'+d.id,d,'drone'+(L?' lost':''),String(d.id),[d.sim?'SIM':'',L?'No signal':''].filter(Boolean).join(' \u00b7 '),2);});
  s.alerts.forEach(a=>{keep['a'+a.id]=1;
-  upsert('a'+a.id,a,'alert'+(a.ack?' ack':''),(NAMES[a.kind]||a.kind)+' #'+a.id,(a.sim?'Simulat \u00b7 ':'')+(a.gps?'pozi\u021bie GPS dron\u0103':'pozi\u021bie manual\u0103'));});
- Object.keys(markers).forEach(k=>{if(!keep[k]){markers[k].remove();delete markers[k];}});}
-function posText(a){if(!hasPos(a))return 'F\u0103r\u0103 pozi\u021bie \u2014 alerta nu apare pe hart\u0103';
- return '<span class="xy">'+a.lat.toFixed(6)+', '+a.lon.toFixed(6)+'</span><br>'+(a.gps?'Pozi\u021bie din GPS-ul dronei la semnalare':'Pozi\u021bie introdus\u0103 manual pe dron\u0103')
-  +' \u2014 nu pozi\u021bia confirmat\u0103 a alerg\u0103torului';}
+  upsert('a'+a.id,a,'alert '+a.status,ic(a.kind==='X_SIGN'?'x':'bang'),'#'+a.id+(a.sim?' \u00b7 SIM':''),a.status==='review'||a.status==='confirmed'?3:1);});
+ Object.keys(markers).forEach(k=>{if(!keep[k]){markers[k].remove();delete markers[k];}});
+ declutter();drawKit(s);}
+// Etichetele nu stau peste marcaje. Eticheta unei drone sau alerte se ascunde cat timp e sub bulina altui marcaj (a dronei,
+// si sub eticheta unei alerte); marcajul selectat si-o pastreaza. Eticheta unui punct de pe traseu trece pe partea cealalta
+// sau, daca nici acolo nu are loc, se ascunde.
+function declutter(){if(!map)return;const box=map.getContainer(),R=n=>n.getBoundingClientRect();
+ const hit=(a,b)=>a.left<b.right&&a.right>b.left&&a.top<b.bottom&&a.bottom>b.top;
+ const live=[...box.querySelectorAll('.mk:not(.pt)')].sort((a,b)=>a.classList.contains('drone')-b.classList.contains('drone'));
+ const bub=live.map(m=>{const r=R(m.firstChild);return {left:r.left+5,right:r.right-5,top:r.top+5,bottom:r.bottom-5};}),chips=[];
+ const fr=$('stage').getBoundingClientRect(),inStage=r=>r.left>=fr.left&&r.right<=fr.right;
+ live.forEach((m,i)=>{const c=m.lastChild;if(c.hidden)return;c.style.visibility='';const r=R(c);
+  const under=bub.some((b,j)=>j!==i&&hit(r,b))||(m.classList.contains('drone')&&chips.some(x=>hit(r,x)));
+  if(under&&!m.classList.contains('sel'))c.style.visibility='hidden';else chips.push(r);});
+ const busy=bub.concat(chips);
+ box.querySelectorAll('.mk.pt').forEach(m=>{const c=m.lastChild,free=()=>!busy.some(b=>hit(R(c),b));
+  m.classList.remove('flip');c.style.visibility='';if(free())return;
+  if(!m.classList.contains('sector')){m.classList.add('flip');if(free()&&inStage(R(c)))return;m.classList.remove('flip');}
+  c.style.visibility='hidden';});}
+
+// ---------- drona cu trusa: linie de la drona aleasa pana la alerta ----------
+// Statia doar noteaza trimiterea (nu comanda drona). Linia si timpul estimat se calculeaza din pozitiile primite pe radio.
+const NEAR_M=15;
+let kitReady=false,kitSeen={},kitChips={};
+function etaParts(m){const sec=Math.max(10,Math.round(m/CFG.kitSpeed/10)*10);return [Math.floor(sec/60),sec%60];}
+function etaText(m){const p=etaParts(m);return [p[0]?p[0]+' min':'',p[1]?p[1]+' s':''].filter(Boolean).join(' ');}
+function etaHTML(m){const p=etaParts(m);return [p[0]?p[0]+'<span class="u">MIN</span>':'',p[1]?p[1]+'<span class="u">S</span>':''].filter(Boolean).join(' ');}
+// Drona propusa pentru trusa: cea mai apropiata drona activa cu pozitie, de preferat alta decat cea care a semnalat.
+function kitPick(s,a){if(!hasPos(a))return null;let best=null;
+ Object.values(s.drones).forEach(d=>{if(lost(s,d)||!hasPos(d))return;const m=meters(d,a),other=d.id!==a.drone;
+  if(!best||(other&&!best.other)||(other===best.other&&m<best.m))best={d,m,other};});
+ return best;}
+function kitState(s,a){const d=s.drones[a.kit.drone];
+ if(!d||lost(s,d))return {t:'no signal',h:'no signal'};
+ if(!hasPos(d)||!hasPos(a))return {t:'no position',h:'no position'};
+ const m=meters(d,a);return m<NEAR_M?{t:'at the alert position',h:'arrived'}:{t:'about '+etaText(m)+' away',h:etaHTML(m)+' away'};}
+function kitLayers(){if(kitReady||!map)return;
+ map.addSource('kit',{type:'geojson',data:{type:'FeatureCollection',features:[]}});
+ map.addLayer({id:'kit-casing',type:'line',source:'kit',layout:{'line-cap':'round'},paint:{'line-color':'#0a1a2f','line-width':8,'line-opacity':.6}},'a-top');
+ map.addLayer({id:'kit-line',type:'line',source:'kit',layout:{'line-cap':'round'},paint:{'line-color':'#a9ccff','line-width':4,'line-dasharray':[0.2,2]}},'a-top');
+ map.on('moveend',()=>{if(lastState)drawKit(lastState);});
+ kitReady=true;if(lastState)drawKit(lastState);}
+// Loc pentru eticheta pe linia drona-alerta: primul punct din zona libera in care nu acopera alt marcaj sau alta eticheta.
+// Daca nu exista, eticheta ramane ascunsa (timpul estimat apare oricum pe card).
+function kitSpot(el,d,a){const mr=map.getContainer().getBoundingClientRect(),fr=$('stage').getBoundingClientRect(),w=el.offsetWidth/2+6,h=el.offsetHeight/2+4;
+ const boxes=[...map.getContainer().querySelectorAll('.mk i,.mk span')].filter(n=>n.style.visibility!=='hidden').map(n=>n.getBoundingClientRect()).filter(r=>r.width);
+ for(const t of [el._t||.5,.5,.38,.62,.27,.73]){const ll=[d.lon+(a.lon-d.lon)*t,d.lat+(a.lat-d.lat)*t],p=map.project(ll),x=p.x+mr.left,y=p.y+mr.top;
+  if(x-w<fr.left||x+w>fr.right||y-h<fr.top||y+h>fr.bottom)continue;        // doar in zona libera dintre panouri
+  if(!boxes.some(r=>x+w>r.left&&x-w<r.right&&y+h>r.top&&y-h<r.bottom)){el._t=t;return ll;}}
+ return null;}
+function drawKit(s){if(!kitReady||!map)return;const now=performance.now(),feats=[],keep={};let moving=false;
+ s.alerts.forEach(a=>{if(!a.kit||a.status!=='confirmed'||!hasPos(a))return;
+  const d=s.drones[a.kit.drone];if(!d||!hasPos(d))return;
+  const k=a.id;keep[k]=1;if(!kitSeen[k])kitSeen[k]=now;
+  // la prima aparitie linia se intinde de la drona spre alerta
+  const x=reduce?1:Math.min(1,(now-kitSeen[k])/900),f=1-Math.pow(1-x,4);if(x<1)moving=true;
+  const end=[d.lon+(a.lon-d.lon)*f,d.lat+(a.lat-d.lat)*f];
+  feats.push({type:'Feature',properties:{},geometry:{type:'LineString',coordinates:[[d.lon,d.lat],end]}});
+  let c=kitChips[k];
+  if(!c){const el=document.createElement('div');el.className='kitchip';
+   c=kitChips[k]=new maplibregl.Marker({element:el,anchor:'center',opacityWhenCovered:'1'}).setLngLat(end).addTo(map);el.style.zIndex=4;}
+  const h='Kit drone \u00b7 '+kitState(s,a).h+'<span class="tag">DEMO</span>',el=c.getElement();if(el._h!==h){el._h=h;el.innerHTML=h;}
+  // eticheta apare doar cand drona si alerta sunt destul de departe pe ecran si are un loc liber pe linie
+  const pa=map.project([d.lon,d.lat]),pb=map.project([a.lon,a.lat]);
+  const spot=x>=1&&Math.hypot(pa.x-pb.x,pa.y-pb.y)>=190?kitSpot(el,d,a):null;
+  if(spot)c.setLngLat(spot);el.style.visibility=spot?'visible':'hidden';});
+ Object.keys(kitChips).forEach(k=>{if(!keep[k]){kitChips[k].remove();delete kitChips[k];delete kitSeen[k];}});
+ map.getSource('kit').setData({type:'FeatureCollection',features:feats});
+ if(moving)requestAnimationFrame(()=>{if(lastState)drawKit(lastState);});}
+
+// ---------- panouri: alerte si flota ----------
+const STATES={review:'To Review',confirmed:'Confirmed',closed:'Closed',dismissed:'False Alarm'};
+const hms=t=>new Date(t*1000).toLocaleTimeString('en-GB');
+function isOpen(a){return a.status==='review'||a.status==='confirmed';}        // asteapta inca ceva de la operator
+function title(a){return (NAMES[a.kind]||'Alert')+' <span class="n">#'+a.id+'</span>'+(a.sim?'<span class="tag">SIM</span>':'');}
+// Inlocuieste continutul doar cand s-a schimbat si pastreaza focusul de la tastatura pe acelasi buton.
+function setHTML(el,h){if(el._h===h)return;const f=document.activeElement,k=f&&el.contains(f)?f.dataset.fk:null;
+ el.innerHTML=h;el._h=h;if(!k)return;
+ const n=el.querySelector('[data-fk="'+k+'"]')||el.querySelector('[data-fk^="'+k.split('-')[0]+'-"]');if(n)n.focus({preventScroll:true});}
+function card(s,a){const k='a'+a.id,pos=hasPos(a),st=a.status,sel=selected===k;let acts;
+ const helpDone=a.help?`<div class="step done">${ic('check')}<span><b>Help Called</b><small>Marked at ${hms(a.help)}</small></span></div>`:'';
+ const kitDone=a.kit?`<div class="step done">${ic('check')}<span><b>Kit Drone Sent<span class="tag">DEMO</span></b>
+   <small>Drone ${a.kit.drone}${st==='confirmed'?' \u00b7 '+kitState(s,a).t:''}</small><small>Recorded here only. The drone is not commanded yet.</small></span></div>`:'';
+ if(st==='review')acts=`<div class="acts"><button class="btn pri" data-fk="${k}-1" onclick="act(${a.id},'confirm')">Confirm</button>
+  <button class="btn" data-fk="${k}-2" onclick="act(${a.id},'dismiss')">False Alarm</button></div>`;
+ else if(st==='confirmed'){const c=kitPick(s,a);
+  const help=helpDone||`<button class="step" data-fk="${k}-1" onclick="ack(${a.id})">${ic('phone')}<span><b>Mark Help Called</b>
+    <small>Call the medical team first, then tap here</small></span></button>`;
+  const kit=kitDone||(c?`<button class="step" data-fk="${k}-2" onclick="act(${a.id},'kit',${c.d.id})">${ic('kit')}<span><b>Send Kit Drone</b>
+    <small>Drone ${c.d.id} is ${c.other?'closest':'the only live drone'}, ${c.m<NEAR_M?'already at the alert position':'about '+etaText(c.m)+' away'}</small></span></button>`
+   :`<div class="step off">${ic('kit')}<span><b>Send Kit Drone</b><small>${pos?'No live drone with a position':'This alert has no position to fly to'}</small></span></div>`);
+  acts=`<div class="steps">${help}${kit}</div><div class="foot"><button class="link" data-fk="${k}-3" onclick="act(${a.id},'undo')">${a.help||a.kit?'Start Over':'Undo'}</button>
+   <button class="btn sm" data-fk="${k}-4" onclick="act(${a.id},'close')">Close Alert</button></div>`;}
+ else if(st==='closed')acts=(helpDone||kitDone?`<div class="steps">${helpDone}${kitDone}</div>`:'<p class="note">Closed without a recorded intervention.</p>')
+  +`<button class="link" data-fk="${k}-3" onclick="act(${a.id},'undo')">Reopen</button>`;
+ else acts=`<button class="link" data-fk="${k}-3" onclick="act(${a.id},'undo')">Undo</button>`;
+ return `<article class="card ${sel?'sel':''}" data-key="${k}" aria-label="${NAMES[a.kind]||'Alert'} ${a.id}, ${STATES[st]}">
+ <button class="head" data-fk="${k}-0" aria-pressed="${sel}" title="${pos?'Show on the map':'No position, not on the map'}" onclick="pick('${k}',true)">
+ <span class="ico ${st}">${ic(st==='closed'?'check':a.kind==='X_SIGN'?'x':'bang')}</span>
+ <span class="tt"><span class="top"><span class="nm">${title(a)}</span><span class="pill ${st}">${STATES[st]}</span></span>
+ <span class="meta">Drone ${a.drone} \u00b7 person #${a.track} \u00b7 ${hms(a.time)}</span></span></button>
+ <div class="tiles"><div class="tile"><b>${a.conf}<span class="u">%</span></b><small>confidence</small></div>
+ <div class="tile"><b>${a.dist.toFixed(1)}<span class="u">M</span></b><small>from the drone</small></div>
+ <div class="tile"><b>${Math.round(a.bearing)}\u00b0</b><small>bearing</small></div>
+ <div class="tile"><b>${pos?(a.gps?'GPS':'Manual'):'None'}</b><small${pos?' class="nw"':''}>${pos?a.lat.toFixed(5)+', '+a.lon.toFixed(5):'no position sent'}</small></div></div>
+ <p class="note">${pos?(a.gps?"Position is the drone's GPS when it reported, not the runner's confirmed spot.":'Position was typed in on the drone, not measured.')
+  :'No position was sent with this alert, so it has no pin on the map.'}</p>${acts}</article>`;}
+function row(s,a){const k='a'+a.id,d=a.status==='dismissed';
+ const what=d?'False alarm':[a.help?'Help called':'',a.kit?'Kit drone sent':''].filter(Boolean).join(' \u00b7 ')||'Closed, nothing recorded';
+ return `<button class="row" data-key="${k}" data-fk="${k}-0" onclick="pick('${k}',true)"><span class="ico ${d?'':'ok'}">${ic(d?(a.kind==='X_SIGN'?'x':'bang'):'check')}</span>
+ <span class="tt"><span class="nm">${title(a)}</span><span class="meta">Drone ${a.drone} \u00b7 ${hms(a.time)} \u00b7 ${what}${hasPos(a)?'':' \u00b7 No position'}</span></span>
+ <span class="go">${ic('chev')}</span></button>`;}
+function droneRow(s,d){const k='d'+d.id,L=lost(s,d),sel=selected===k,low=d.battery!==255&&d.battery<25,ago=Math.max(0,Math.round(s.now-d.seen));
+ const job=s.alerts.find(a=>a.kit&&a.kit.drone===d.id&&a.status==='confirmed');
+ const batt=d.battery===255?'Battery unknown':ic('batt')+d.battery+'<span class="u">%</span>';
+ const seg=(h,c)=>'<span class="seg'+(c?' '+c:'')+'">'+h+'</span>';
+ const what=L?seg('No signal','bad')+seg('last heard '+(ago<90?ago+' s':Math.round(ago/60)+' min')+' ago')
+  :seg(batt)+(job?seg('Kit for #'+job.id+'<span class="tag">DEMO</span>'):low?seg('Low battery','warn'):seg(hasPos(d)?'Live':'No position'));
+ return `<button class="row ${sel?'sel':''}" data-key="${k}" data-fk="${k}" aria-pressed="${sel}" title="${hasPos(d)?'Show on the map':'No position, not on the map'}" onclick="pick('${k}',true)">
+ <span class="num ${L?'off':''}">${d.id}</span><span class="tt"><span class="nm">Drone ${d.id}${d.sim?'<span class="tag">SIM</span>':''}</span>
+ <span class="meta fl">${what}</span></span>${sel?'<span class="chk">'+ic('check')+'</span>':''}</button>`;}
 function render(s){
- const open=s.alerts.filter(a=>!a.ack).length,dr=Object.values(s.drones),live=dr.filter(d=>!lost(s,d)).length;
- $('st-al').className='stat'+(open?' hot':'');$('st-al').lastChild.textContent=open;
- $('st-dr').lastChild.textContent=live+'/'+dr.length;$('st-up').lastChild.textContent=new Date(s.now*1000).toLocaleTimeString();
- $('alerts').innerHTML=s.alerts.map(a=>`<div class="card ${a.ack?'ack':''} ${selected==='a'+a.id?'sel':''}" data-key="a${a.id}" onclick="pick('a${a.id}',true)">
- <div class="ic">${a.ack?'\u2713':'!'}</div><div class="bd"><b>${NAMES[a.kind]||a.kind}</b><span class="num">#${a.id}</span>${a.sim?'<span class="tag sim">Simulat</span>':''}
- <div class="meta">Drona ${a.drone} &middot; persoana #${a.track} &middot; ${new Date(a.time*1000).toLocaleTimeString()}</div>
- <div class="meta">${a.dist.toFixed(1)} m de dron\u0103, direc\u021bie ${a.bearing.toFixed(0)}&deg;</div>
- <span class="pos">${posText(a)}</span>
- ${a.ack?'<div class="done">Echipa medical\u0103 trimis\u0103</div>':`<button onclick="event.stopPropagation();ack(${a.id})">Confirm\u0103 \u0219i trimite echipa</button>`}</div></div>`).join('')||'<div class="empty">Nicio alert\u0103.</div>';
- $('drones').innerHTML=dr.map(d=>`<div class="drone ${lost(s,d)?'lost':''} ${selected==='d'+d.id?'sel':''}" data-key="d${d.id}" onclick="pick('d${d.id}',true)">
- <span class="nm">Drona ${d.id}</span><span>${d.sim?'<span class="tag sim">Simulat</span>':''}${lost(s,d)?'<span class="tag lost">F\u0103r\u0103 semnal</span>':''}${hasPos(d)?'':'<span class="tag">F\u0103r\u0103 pozi\u021bie</span>'}</span>
- <span class="bat">baterie ${d.battery==255?'?':d.battery+'%'}</span>
- <span class="bar"><u class="${d.battery<25?'low':''}" style="width:${d.battery==255?0:d.battery}%"></u></span></div>`).join('')||'<div class="empty">Nicio dron\u0103 v\u0103zut\u0103 \u00eenc\u0103.</div>';
- $('raw').textContent=s.raw.join('\\n');}
-// Selectie: click pe marker evidentiaza cardul; click pe card evidentiaza markerul si (doar atunci) duce harta la el.
+ const dr=Object.values(s.drones).sort((a,b)=>a.id-b.id),live=dr.filter(d=>!lost(s,d)).length,rev=s.alerts.filter(a=>a.status==='review').length;
+ $('st-al').innerHTML=rev+'<span class="u">'+(rev===1?'ALERT':'ALERTS')+'</span>';
+ $('st-dr').innerHTML=live+'/'+dr.length+'<span class="u">DRONES</span>';$('st-up').textContent=hms(s.now);
+ ['ab','tb'].forEach(id=>{$(id).textContent=rev;$(id).hidden=!rev;});
+ $('open-alerts').setAttribute('aria-label','Open alerts panel'+(rev?', '+rev+' to review':''));
+ document.title=(rev?'('+rev+') ':'')+'Runner Safety Base Station';
+ // sus: alertele care asteapta o decizie si cea selectata; restul, mai jos, pe un rand fiecare
+ const top=s.alerts.filter(a=>isOpen(a)||selected==='a'+a.id),rest=s.alerts.filter(a=>!isOpen(a)&&selected!=='a'+a.id);
+ let h='';
+ // fara alerte statia nu spune "totul e in regula": spune doar ce stie (daca aude drone sau nu)
+ if(!s.alerts.length)h=live?`<div class="empty"><span class="okc idle">${ic('bell')}</span><h3>No Alerts</h3>
+  <p>When a drone sees a fallen runner or an X sign, it shows up here for you to review.</p></div>`
+  :`<div class="empty"><span class="okc idle">${ic('drone')}</span><h3>No Drones Live</h3><p>Nothing can be detected until a drone reports in.</p></div>`;
+ else if(!s.alerts.some(isOpen))h=`<div class="clear"><span class="okc">${ic('check')}</span>Nothing is waiting for a decision.</div>`;
+ h+=top.map(a=>card(s,a)).join('');
+ if(rest.length)h+='<h3 class="sec">Earlier</h3><div class="group">'+rest.map(a=>row(s,a)).join('')+'</div>';
+ setHTML($('alist'),h);
+ setHTML($('dlist'),dr.length?'<div class="group">'+dr.map(d=>droneRow(s,d)).join('')+'</div>'
+  :'<div class="empty soft"><h3>Waiting for the First Drone</h3><p>Drones appear here as soon as the station hears from them.</p></div>');
+ $('raw').textContent=s.raw.join('\\n')||'No packets yet.';}
+// Selectie: click pe marker evidentiaza cardul (si deschide panoul lui); click pe card evidentiaza markerul si (doar atunci) duce harta la el.
 function pick(key,fromCard){selected=selected===key?null:key;
  if(lastState){render(lastState);try{drawMarkers(lastState);}catch(e){}}
+ if(embed&&!fromCard)tell({type:'pick',key:selected});
  if(!selected)return;
- if(fromCard){if(map&&markers[key]){const p=markers[key].getLngLat();camTo({center:[p.lng,p.lat]},600);}}
- else{const c=document.querySelector('[data-key="'+key+'"]');if(c)c.scrollIntoView({block:'nearest',behavior:'smooth'});}}
+ if(fromCard){if(map&&markers[key]){const p=markers[key].getLngLat();userMoved=true;camTo({center:[p.lng,p.lat]},600);}}
+ else{const name=key[0]==='a'?'alerts':'fleet';document.body.classList.remove(name+'-off');setTab(name);}
+ const c=document.querySelector('[data-key="'+key+'"]');if(c)c.scrollIntoView({block:'nearest',behavior:reduce?'auto':'smooth'});}
 function beep(){try{const a=new AudioContext(),o=a.createOscillator();o.connect(a.destination);o.frequency.value=880;o.start();o.stop(a.currentTime+.4);}catch(e){}}
-function linkState(ok){$('link').className='link'+(ok?'':' off');$('link').lastChild.textContent=ok?'LIVE':'F\u0102R\u0102 LEG\u0102TUR\u0102';}
-async function ack(id){await fetch('/api/ack?id='+id,{method:'POST'});tick();}
+function linkState(ok){$('n-link').hidden=ok;$('st-up').parentNode.classList.toggle('stale',!ok);}
+// ---------- video: un singur flux, cel dat statiei cu --video ----------
+const vimg=$('vimg'),VSRC=vimg&&vimg.getAttribute('src');let vidDown=false,vidTry=0;
+function vidShow(){if(!vimg)return;$('video').classList.toggle('down',vidDown);$('vmsg').hidden=!vidDown;}
+function vidSize(){const big=$('video').classList.toggle('big');$('vsize').setAttribute('aria-pressed',big);
+ $('vsize').setAttribute('aria-label',big?'Shrink the video':'Enlarge the video');}
+if(vimg){vimg.addEventListener('error',()=>{vidDown=true;vidShow();});vimg.addEventListener('load',()=>{vidDown=false;vidShow();});
+ if(vimg.complete&&!vimg.naturalWidth){vidDown=true;vidShow();}}
+// ---------- legatura cu statia ----------
+async function post(u){try{await fetch(u,{method:'POST'});}catch(e){}tick();}
+function ack(id){return post('/api/ack?id='+id);}                     // "Mark Help Called": ruta veche a statiei
+function act(id,action,drone){return post('/api/alert?id='+id+'&action='+action+(drone===undefined?'':'&drone='+drone));}
 async function tick(){let s;try{s=await (await fetch('/api/state')).json();}catch(e){linkState(false);return;}
  linkState(true);lastState=s;render(s);       // panoul nu depinde de harta
- try{if(map&&map.loaded())drawMarkers(s);}catch(e){console.warn('harta:',e);}
- if(s.alerts.length>lastAlert){if(lastAlert||s.alerts.length)beep();lastAlert=s.alerts.length;}}
-setLay(document.body.classList.contains('novideo')?'map':'split');
-try{initMap();}catch(e){mapFail('Harta indisponibil\u0103. Alertele r\u0103m\u00e2n \u00een panoul din dreapta.');}
+ try{if(map&&map.loaded())drawMarkers(s);}catch(e){console.warn('map:',e);}
+ if(vimg&&vidDown&&++vidTry%5===0)vimg.src=VSRC;          // fluxul video a cazut: mai incearca din 5 in 5 secunde
+ if(s.alerts.length>lastAlert){if(lastAlert||s.alerts.length){beep();const a=s.alerts[0];$('say').textContent='New alert: '+(NAMES[a.kind]||'Alert')+' '+a.id+', to review.';}
+  lastAlert=s.alerts.length;}
+ tellMap();}
+setTab('alerts');
+try{initMap();}catch(e){mapFail("The map didn't start. Alerts still work in the panel.");}
 setInterval(tick,1000);tick();
 </script></body></html>"""
 
@@ -432,19 +836,33 @@ def map_config():
         "dem": {"tiles": DEM_TILES or C.MAP_DEM_TILES, "encoding": C.MAP_DEM_ENCODING, "maxzoom": C.MAP_DEM_MAXZOOM,
                 "exaggeration": C.MAP_DEM_EXAGGERATION, "attribution": C.MAP_DEM_ATTRIBUTION,
                 "resolution": C.MAP_DEM_RESOLUTION_M},
+        "kitSpeed": C.KIT_DRONE_SPEED_MPS,
         "vector": {"url": C.MAP_VECTOR_URL, "glyphs": C.MAP_GLYPHS_URL},
         "fx": {"enabled": C.MAP_FX, "tilePx": C.MAP_FX_TILE_PX, "sunAz": C.MAP_SUN_AZIMUTH_DEG,
                "sunAlt": C.MAP_SUN_ALTITUDE_DEG, "shade": C.MAP_FX_SHADE, "trees": C.MAP_TREES, "post": C.MAP_POST_FX}}
 
 
 def head_extra():
-    """Biblioteci si fonturi incarcate de pagina; adresele sunt in config.py."""
+    """Bibliotecile incarcate de pagina; adresele sunt in config.py. Interfata foloseste fonturile sistemului."""
     tags = [f'<link rel="stylesheet" href="{C.MAPLIBRE_CSS}">', f'<script src="{C.MAPLIBRE_JS}"></script>']
     if C.MAP_FX:
         tags.append('<script src="/map_fx.js"></script>')
-    if C.UI_FONT_CSS:
-        tags.append(f'<link rel="stylesheet" href="{C.UI_FONT_CSS}">')
     return "\n".join(tags)
+
+
+def video_html():
+    """Caseta video din pagina: un singur flux, cel dat cu --video; fara adresa, un mesaj scurt."""
+    if not VIDEO_URL:
+        return ('<div class="pip none" id="video"><div class="pip-msg"><b>No Video Feed</b>'
+                '<span>Start the station with <code>--video</code> to watch the drone camera here.</span></div></div>')
+    return ('<figure class="pip" id="video">'
+            f'<img id="vimg" src="{html.escape(VIDEO_URL, quote=True)}" alt="Live video from the drone camera">'
+            '<figcaption class="chip">DRONE CAMERA</figcaption>'
+            '<div class="pip-msg" id="vmsg" hidden><b>Video Feed Not Reachable</b>'
+            '<span>Check the address given to <code>--video</code>. Trying again every 5 seconds.</span></div>'
+            '<button class="ctl glass" id="vsize" aria-label="Enlarge the video" aria-pressed="false" title="Resize" '
+            'onclick="vidSize()"><svg class="i" viewBox="0 0 24 24" aria-hidden="true">'
+            '<path d="M14 5h5v5 M19 5l-6 6 M10 19H5v-5 M5 19l6-6"/></svg></button></figure>')
 
 
 def load_route(path):
@@ -475,8 +893,7 @@ class Handler(BaseHTTPRequestHandler):
     def do_GET(self):
         path = urlparse(self.path).path
         if path == "/":
-            video = f'<img src="{VIDEO_URL}" alt="video">' if VIDEO_URL else "Fara flux video (porniti cu --video)"
-            page = (PAGE.replace("__VIDEO__", video).replace("__HEAD_EXTRA__", head_extra())
+            page = (PAGE.replace("__VIDEO__", video_html()).replace("__HEAD_EXTRA__", head_extra())
                     .replace("__BODY_CLASS__", "" if VIDEO_URL else "novideo")
                     .replace("__MAP_CONFIG__", json.dumps(map_config())))
             self._send(200, page.encode(), "text/html; charset=utf-8")
@@ -497,13 +914,19 @@ class Handler(BaseHTTPRequestHandler):
 
     def do_POST(self):
         u = urlparse(self.path)
-        if u.path == "/api/ack":
-            aid = int(parse_qs(u.query).get("id", ["0"])[0])
-            with LOCK:
-                for a in STATE["alerts"]:
-                    if a["id"] == aid:
-                        a["ack"] = True
+        q = parse_qs(u.query)
+
+        def num(key):
+            try:
+                return int(q.get(key, ["0"])[0])
+            except ValueError:
+                return 0
+        if u.path == "/api/ack":             # "am chemat ajutor": ruta de dinainte, pastrata
+            alert_action(num("id"), "help")
             self._send(200, b"{}", "application/json")
+        elif u.path == "/api/alert":         # confirm | dismiss | kit (cu drone=ID) | close | undo
+            ok = alert_action(num("id"), q.get("action", [""])[0], num("drone"))
+            self._send(200 if ok else 409, json.dumps({"ok": ok}).encode(), "application/json")
         else:
             self._send(404, b"not found", "text/plain")
 

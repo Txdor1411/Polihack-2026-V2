@@ -13,13 +13,15 @@ de 20 de octeți la bază și se poate apropia de persoană până la 2,5 metri.
 | `link.py` | pachetul radio de 20 de octeți, trimis prin UDP sau port serial |
 | `mav.py` | legătura cu ArduPilot |
 | `drone_node.py` | programul de pe dronă: cameră, detecție, alertă, flux video, apropiere |
-| `base_station.py` | stația de bază: hartă, alerte, confirmare |
+| `base_station.py` | stația de bază: hartă, flotă, verificarea alertelor și intervenția |
 | `map_fx.js` | aspectul „Teren” al hărții: sol desenat de shader, copaci și clădiri 3D (opțional) |
 | `tracker.yaml` | pragurile de urmărire, coborâte pentru oameni întinși |
 | `fake_fleet.py` | drone simulate pe hartă, marcate „simulat” |
 | `fake_alert.py` | o alertă de test, marcată „simulat” (nu trece prin detecție) |
-| `route.geojson` | traseul cursei afișat pe hartă; acum un „Traseu demo” — înlocuiți-l |
+| `route.geojson` | traseul cursei afișat pe hartă; acum un „Demo route” — înlocuiți-l |
 | `test_logic.py` | teste automate |
+| `test_station.py` | teste pentru deciziile operatorului din stația de bază |
+| `tablet/` | aplicația de tabletă (Expo Go): aceeași stație, cu panouri din Liquid Glass-ul iPadOS |
 
 ## Pornire pe laptop, fără dronă
 
@@ -37,11 +39,78 @@ Drone simulate pe hartă: `.venv\Scripts\python fake_fleet.py --lat 46.7712 --lo
 
 Teste: `python -m unittest`
 
+## Stația de bază
+
+Pagina de la `http://localhost:8000` este în engleză și e gândită pentru laptop (Mac) și tabletă (iPad); sub
+960 px lățime harta rămâne pe tot ecranul, panoul urcă de jos peste ea, iar panourile se aleg din bara de jos
+(Alerts / Fleet / Map).
+
+Panourile, butoanele hărții, meniul și bara de file sunt din „Liquid Glass”: sticlă închisă, translucidă, prin
+care se vede harta. E făcută doar din CSS (`backdrop-filter`), deci merge în Safari și în Chrome. Densitatea
+sticlei e aleasă ca textul să rămână lizibil și peste stilul de hartă cel mai deschis. Dacă sistemul are pornit
+„Reduce Transparency” sau browserul nu știe `backdrop-filter`, panourile devin opace, cu aceleași culori.
+
+- Harta ocupă tot ecranul. Peste ea stau două panouri care se pot strânge: **Fleet** (stânga) și **Alerts** (dreapta).
+  Între 960 și 1199 px lățime (laptop mic, tabletă culcată) Fleet stă strâns, ca harta să aibă loc; regula
+  urmează lățimea ferestrei până când operatorul deschide sau strânge el panoul.
+- **Alerts** e locul unde un om verifică ce a detectat drona. Fiecare alertă nouă e „To Review”:
+  - **Confirm** sau **False Alarm**;
+  - după confirmare: **Mark Help Called** (operatorul sună echipa medicală și notează aici; stația nu sună
+    pe nimeni; e vechiul `POST /api/ack`) și **Send Kit Drone** (alege cea mai apropiată dronă activă cu poziție);
+  - **Close Alert** când s-a terminat; **Undo** / **Start Over** / **Reopen** pentru greșeli.
+- „Send Kit Drone” este deocamdată **doar notat în stație** (eticheta „DEMO” pe card, pe hartă și în Fleet):
+  nu se trimite nicio comandă dronei. Linia de pe hartă și timpul estimat se calculează din pozițiile primite
+  pe radio și din `KIT_DRONE_SPEED_MPS` (`config.py`).
+- Fără alerte, panoul spune „No Alerts” dacă stația aude măcar o dronă și „No Drones Live” dacă nu aude
+  niciuna. Nu afișează niciodată „totul e în regulă”: fără drone nu are de unde ști.
+- **Fleet** arată dronele auzite de stație: baterie, „Low battery” sub 25%, „No signal” după 6 secunde fără
+  pachete, „No position”. Tot acolo: legenda hărții și ultimele pachete radio.
+- Video: un singur flux, cel dat cu `--video`, într-o casetă peste hartă care se poate mări. Fără `--video`
+  caseta spune cum se pornește; dacă adresa nu răspunde, spune asta și reîncearcă la 5 secunde.
+- API: `GET /api/state`; `POST /api/ack?id=N`; `POST /api/alert?id=N&action=confirm|dismiss|kit|close|undo`
+  (`kit` cere și `drone=ID`; răspunde 409 dacă acțiunea nu se potrivește cu starea alertei).
+
+### Pe iPad
+
+Nu trebuie instalat nimic pe tabletă și nu trebuie cablu: stația ascultă pe toate interfețele de rețea.
+
+1. Mac-ul și iPad-ul stau pe aceeași rețea Wi-Fi. Dacă rețeaua sălii nu lasă dispozitivele să se vadă între
+   ele, puneți-le pe amândouă pe hotspotul unui telefon.
+2. Pe Mac, `ipconfig getifaddr en0` arată adresa laptopului, de exemplu `192.168.1.23`.
+3. Pe iPad, în Safari: `http://192.168.1.23:8000` (cu adresa de la pasul 2).
+4. La prima pornire macOS poate întreba dacă Python are voie să primească conexiuni: alegeți „Allow”.
+5. Opțional: Share → „Add to Home Screen”. Pagina se deschide apoi pe tot ecranul, fără barele Safari.
+
+### Aplicația de tabletă (Expo Go)
+
+Folderul `tablet/` e o aplicație Expo (SDK 58) care rulează în Expo Go, fără cont de dezvoltator și fără
+build. Harta e chiar pagina stației, încărcată în modul „doar hartă” (`http://<laptop>:8000/?embed=1`);
+panourile Fleet și Alerts, bara de file și butoanele hărții sunt native, din Liquid Glass-ul sistemului
+(iPadOS 26 sau mai nou; pe versiuni mai vechi rămân opace). Aplicația citește aceleași date
+(`GET /api/state`, o dată pe secundă) și apasă aceleași butoane (`POST /api/ack`, `POST /api/alert`).
+
+1. Pe iPad, instalați **Expo Go** din App Store. Mac-ul și iPad-ul stau pe aceeași rețea Wi-Fi
+   (cablul nu ajută; Expo Go se leagă prin rețea).
+2. Pe Mac, într-un terminal, porniți stația: `python base_station.py`.
+3. În alt terminal, o singură dată `cd tablet && npm install`, apoi `npx expo start`.
+4. Pe iPad, scanați cu Camera codul QR din terminal. La prima pornire Expo Go cere acces la rețeaua
+   locală: alegeți „Allow”. Tot atunci macOS poate întreba dacă `node` și Python au voie să primească
+   conexiuni: alegeți „Allow”.
+5. Aplicația caută stația pe laptopul care o servește, pe portul 8000. Dacă stația e pe altă adresă,
+   o scrieți în ecranul „Station Not Found” sau, mai târziu, la Fleet → „Change”.
+
+Butonul albastru cu roată dințată e al Expo Go (meniul lui de dezvoltare), nu al aplicației. Se poate
+trage în alt colț. Nu apare dacă aplicația se deschide din Safari cu adresa
+`exp://<adresa laptopului>:8081?__expo_disable_fab=1`.
+
+Regulile de afișare (texte, stări, drona propusă pentru trusă) sunt aceleași ca în pagină și sunt scrise
+a doua oară în `tablet/src/station.ts`: dacă se schimbă în `base_station.py`, se schimbă și acolo.
+
 ## Harta 3D
 
 `http://localhost:8000` arată traseul peste relief real (MapLibre GL JS, sursă DEM `raster-dem` + `terrain`),
-în vedere oblică, cu zoom, rotire, comutator 2D/3D și „Încadrează traseul”. Harta nu se recentrează la
-actualizări; se mută doar la click pe un card sau pe butoanele de sub hartă.
+în vedere oblică, cu zoom, rotire, comutator 3D și „Show the whole route”. Harta nu se recentrează la
+actualizări; se mută doar la click pe o dronă sau pe o alertă din panouri.
 
 ```
 python base_station.py
@@ -55,28 +124,27 @@ Pe macOS și Linux comanda este `python3`.
 - Traseul: `route.geojson`, coordonate `[lon, lat]`. Linia cu `role: "route"` e traseul, cea cu
   `role: "no_volunteers"` e sectorul fără voluntari, punctele au `role` `start` / `access`. Alt fișier: `--route`.
   Traseul inclus e demonstrativ (Cheile Turzii, poteci din OpenStreetMap), nu traseul oficial.
-- Fundalul hărții are trei moduri:
-  - „Teren” (implicit, `map_fx.js`): solul e desenat local de un shader din relief (lumină, umbre aruncate de
+- Fundalul hărții are trei moduri (butonul cu straturi):
+  - „Terrain” (implicit, `map_fx.js`): solul e desenat local de un shader din relief (lumină, umbre aruncate de
     creste, văi, stâncă pe pantele abrupte) și colorat după imaginile din satelit; peste el, copaci și clădiri
     3D, ape, drumuri și nume de locuri. În orașe clădirile sunt gri, iar parcurile, gazonul și cartierele sunt
     verzi, cu copaci prin curți.
-  - „Satelit”: Sentinel-2 cloudless 2016 (EOX, CC BY 4.0), cu aceleași detalii 3D.
-  - „Hartă”: OpenStreetMap simplu.
+  - „Satellite”: Sentinel-2 cloudless 2016 (EOX, CC BY 4.0), cu aceleași detalii 3D.
+  - „Map”: OpenStreetMap simplu.
 - Copacii sunt decor, nu copaci măsurați: stau pe o grilă fixă acolo unde imaginea din satelit arată
   vegetație și în pădurile / parcurile din OpenStreetMap. Clădirile, drumurile și numele vin din
   OpenStreetMap (tigle vectoriale OpenFreeMap).
 - Toate sursele sunt în `config.py` și nu cer cheie: tigle OpenStreetMap, relief Terrain Tiles din AWS Open
-  Data, imagini EOX, tigle vectoriale și fonturi OpenFreeMap, MapLibre de pe unpkg și fonturile Barlow (Google
-  Fonts). Atribuirea fiecărei surse rămâne afișată pe hartă. Satelitul, tiglele vectoriale și fonturile sunt
+  Data, imagini EOX, tigle vectoriale și fonturi OpenFreeMap (pentru numele de pe hartă) și MapLibre de pe
+  unpkg. Interfața folosește fonturile sistemului. Atribuirea fiecărei surse e afișată pe hartă: pornește
+  desfăcută și se strânge într-un buton „i” la prima mișcare a hărții. Satelitul și tiglele vectoriale sunt
   opționale: cu șirul gol în `config.py` pagina merge fără ele. Dacă treceți la un furnizor cu cheie, nu o
   puneți în repo.
 - Reglaje în `config.py`: `MAP_FX` (`False` = hartă simplă, fără shadere), `MAP_TREES` (desimea și mărimea
   copacilor; `urban` = câți apar prin cartiere), `MAP_SUN_AZIMUTH_DEG` / `MAP_SUN_ALTITUDE_DEG` (lumina),
   `MAP_POST_FX` (claritate, contrast), `MAP_PITCH_DEG` / `MAP_BEARING_DEG` (vederea de pornire) și
   `MAP_DEM_EXAGGERATION` (cât de accentuat e relieful).
-- Aspectul „Teren” cere WebGL2. Fără el, sau fără `map_fx.js`, rămân „Satelit” și „Hartă”, tot în 3D.
-- Butoanele din bara din stânga aleg aspectul: hartă și video, doar harta, doar video. Fără `--video`,
-  pagina pornește pe „doar harta”.
+- Aspectul „Terrain” cere WebGL2. Fără el, sau fără `map_fx.js`, rămân „Satellite” și „Map”, tot în 3D.
 - Dacă relieful nu se încarcă, harta rămâne 2D și spune asta; panoul de alerte nu depinde de hartă.
   Probă: `python base_station.py --dem-url "http://127.0.0.1:9/{z}/{x}/{y}.png"`.
 - Poziția unei alerte este cea trimisă de dronă (GPS-ul dronei la semnalare sau poziția pusă manual),
@@ -110,13 +178,19 @@ python drone_node.py --source picam --base-host <IP laptop> --mav /dev/serial0 -
 
 ## Ce a fost testat
 
-- 26 de teste automate pentru reguli, comandă, pachet și stația de bază.
+- 31 de teste automate pentru reguli, comandă, pachet și stația de bază.
 - Lanțul complet pe laptop, cu un video de test (o fotografie cu oameni, rotită la orizontală):
   detecție, alertă „căzut” după 5 secunde, pachet primit la bază, flux video. Circa 25 ms pe cadru
   pe procesorul laptopului.
 - Harta, într-un browser Chromium la 1440×900, cu `fake_fleet.py` și `fake_alert.py`: traseul demo în 3D și
   în 2D, un oraș (Cluj-Napoca), cele trei fundaluri, selecția marker ↔ card fără recentrare la actualizări,
   confirmarea unei alerte, harta fără relief (`--dem-url` greșit) și cu `MAP_FX = False`.
+- Stația de bază, în Chromium la 1440×900, 1280×800, 1024×768 și 820×1180, și în Safari pe un simulator de
+  iPad (iOS 27), în picioare și culcat: panourile de sticlă, filele Alerts / Fleet / Map, confirmarea unei
+  alerte, încadrarea traseului deasupra panoului.
+- Aplicația de tabletă (`tablet/`), în Expo Go pe un simulator de iPad (iOS 27), în picioare și culcat:
+  panourile din Liquid Glass peste harta 3D, filele, selecția marker ↔ card în ambele sensuri, confirmarea
+  unei alerte, meniul de fundaluri, „Station Not Found” cu stația oprită și reconectarea când pornește.
 
 ## Ce nu a fost testat
 
@@ -128,5 +202,8 @@ python drone_node.py --source picam --base-host <IP laptop> --mav /dev/serial0 -
   simulatorul ArduPilot (SITL): `--mav udp:127.0.0.1:14550 --approach`.
 - `SerialLink` (radio pe port serial) nu a fost rulat pe hardware.
 - Camera Pi (`--source picam`) nu a fost rulată.
-- Harta în Firefox sau Safari, pe telefon ori pe un calculator fără placă grafică. Harta cere internet
-  pentru tigle: fără conexiune rămân panoul de alerte și lista de drone.
+- Aplicația de tabletă pe un iPad real (doar pe simulator): Expo Go din App Store, rețeaua Wi‑Fi a sălii
+  și cum se citește sticla pe ecranul adevărat rămân de probat înainte de demo.
+- Pagina pe un iPad real, în Safari pe Mac, în Firefox, pe telefon ori pe un calculator fără placă grafică
+  (pe simulatorul de iPad a mers). Harta cere internet pentru tigle: fără conexiune rămân panoul de alerte
+  și lista de drone.

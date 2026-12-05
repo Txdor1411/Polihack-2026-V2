@@ -81,7 +81,7 @@ MAP_SUN_ALTITUDE_DEG = 38    # cat de sus e soarele; mai jos = umbre mai lungi
 MAP_TREES = {"spacing": 16, "density": 0.9, "conifers": 0.65, "bushes": 0.02, "scale": 0.85, "minZoom": 13.3,
              "radius": 3000, "max": 16000, "routeClear": 14, "urban": 0.8}
 MAP_POST_FX = {"enabled": True, "sharpen": 0.35, "contrast": 0.18, "saturation": 1.06, "vignette": 0.22}
-# Fonturile interfetei (Barlow, licenta OFL). Sir gol = fonturile sistemului.
-UI_FONT_CSS = ("https://fonts.googleapis.com/css2?family=Barlow:wght@400;500;600"
-               "&family=Barlow+Condensed:wght@500;600;700&display=swap")
+# Drona cu trusa: viteza de croaziera presupusa (m/s), folosita doar pentru timpul estimat afisat in statia de baza.
+# Statia nu comanda drona; "Send Kit Drone" doar noteaza trimiterea.
+KIT_DRONE_SPEED_MPS = 8.0
 ROUTE_FILE = "route.geojson"  # traseul cursei; inlocuiti fisierul cu traseul real

@@ -1,0 +1,829 @@
+{
+  "schemaVersion": 2,
+  "generatedAt": "2026-12-05T14:20:00Z",
+  "title": "Design System: Runner Safety Base Station",
+  "extensions": {
+    "colorMeta": {
+      "accent": {
+        "role": "primary",
+        "displayName": "Signal Blue",
+        "canonical": "#60a0f8",
+        "tonalRamp": [
+          "oklch(15% 0.063 255)",
+          "oklch(27% 0.098 255)",
+          "oklch(39% 0.126 255)",
+          "oklch(51% 0.140 255)",
+          "oklch(63% 0.140 255)",
+          "oklch(75% 0.119 255)",
+          "oklch(86% 0.077 255)",
+          "oklch(95% 0.035 255)"
+        ]
+      },
+      "accent-ink": {
+        "role": "primary",
+        "displayName": "Blue Ink",
+        "canonical": "#0a1a2f",
+        "tonalRamp": [
+          "oklch(15% 0.063 255)",
+          "oklch(27% 0.098 255)",
+          "oklch(39% 0.126 255)",
+          "oklch(51% 0.140 255)",
+          "oklch(63% 0.140 255)",
+          "oklch(75% 0.119 255)",
+          "oklch(86% 0.077 255)",
+          "oklch(95% 0.035 255)"
+        ]
+      },
+      "wash": {
+        "role": "primary",
+        "displayName": "Blue Wash",
+        "canonical": "rgba(96,160,248,.18)",
+        "tonalRamp": [
+          "oklch(15% 0.063 255)",
+          "oklch(27% 0.098 255)",
+          "oklch(39% 0.126 255)",
+          "oklch(51% 0.140 255)",
+          "oklch(63% 0.140 255)",
+          "oklch(75% 0.119 255)",
+          "oklch(86% 0.077 255)",
+          "oklch(95% 0.035 255)"
+        ]
+      },
+      "wash-text": {
+        "role": "primary",
+        "displayName": "Wash Text",
+        "canonical": "#8cbbfa",
+        "tonalRamp": [
+          "oklch(15% 0.063 255)",
+          "oklch(27% 0.098 255)",
+          "oklch(39% 0.126 255)",
+          "oklch(51% 0.140 255)",
+          "oklch(63% 0.140 255)",
+          "oklch(75% 0.119 255)",
+          "oklch(86% 0.077 255)",
+          "oklch(95% 0.035 255)"
+        ]
+      },
+      "wash-sub": {
+        "role": "primary",
+        "displayName": "Wash Sub",
+        "canonical": "#b9c6da",
+        "tonalRamp": [
+          "oklch(15% 0.063 255)",
+          "oklch(27% 0.098 255)",
+          "oklch(39% 0.126 255)",
+          "oklch(51% 0.140 255)",
+          "oklch(63% 0.140 255)",
+          "oklch(75% 0.119 255)",
+          "oklch(86% 0.077 255)",
+          "oklch(95% 0.035 255)"
+        ]
+      },
+      "review": {
+        "role": "secondary",
+        "displayName": "Review Yellow",
+        "canonical": "#f7e674",
+        "tonalRamp": [
+          "oklch(15% 0.063 103)",
+          "oklch(27% 0.098 103)",
+          "oklch(39% 0.126 103)",
+          "oklch(51% 0.140 103)",
+          "oklch(63% 0.140 103)",
+          "oklch(75% 0.119 103)",
+          "oklch(86% 0.077 103)",
+          "oklch(95% 0.035 103)"
+        ]
+      },
+      "review-ink": {
+        "role": "secondary",
+        "displayName": "Review Ink",
+        "canonical": "#1c1b10",
+        "tonalRamp": [
+          "oklch(15% 0.063 103)",
+          "oklch(27% 0.098 103)",
+          "oklch(39% 0.126 103)",
+          "oklch(51% 0.140 103)",
+          "oklch(63% 0.140 103)",
+          "oklch(75% 0.119 103)",
+          "oklch(86% 0.077 103)",
+          "oklch(95% 0.035 103)"
+        ]
+      },
+      "alarm": {
+        "role": "secondary",
+        "displayName": "Alarm Red",
+        "canonical": "#d23c45",
+        "tonalRamp": [
+          "oklch(15% 0.086 22)",
+          "oklch(27% 0.133 22)",
+          "oklch(39% 0.171 22)",
+          "oklch(51% 0.190 22)",
+          "oklch(63% 0.190 22)",
+          "oklch(75% 0.162 22)",
+          "oklch(86% 0.105 22)",
+          "oklch(95% 0.048 22)"
+        ]
+      },
+      "warn": {
+        "role": "secondary",
+        "displayName": "Soft Red",
+        "canonical": "#ffa0a6",
+        "tonalRamp": [
+          "oklch(15% 0.050 17)",
+          "oklch(27% 0.077 17)",
+          "oklch(39% 0.099 17)",
+          "oklch(51% 0.110 17)",
+          "oklch(63% 0.110 17)",
+          "oklch(75% 0.093 17)",
+          "oklch(86% 0.061 17)",
+          "oklch(95% 0.028 17)"
+        ]
+      },
+      "done": {
+        "role": "secondary",
+        "displayName": "Done Green",
+        "canonical": "#6fdb8c",
+        "tonalRamp": [
+          "oklch(15% 0.068 150)",
+          "oklch(27% 0.105 150)",
+          "oklch(39% 0.135 150)",
+          "oklch(51% 0.150 150)",
+          "oklch(63% 0.150 150)",
+          "oklch(75% 0.128 150)",
+          "oklch(86% 0.083 150)",
+          "oklch(95% 0.037 150)"
+        ]
+      },
+      "done-wash": {
+        "role": "secondary",
+        "displayName": "Done Wash",
+        "canonical": "rgba(111,219,140,.14)",
+        "tonalRamp": [
+          "oklch(15% 0.068 150)",
+          "oklch(27% 0.105 150)",
+          "oklch(39% 0.135 150)",
+          "oklch(51% 0.150 150)",
+          "oklch(63% 0.150 150)",
+          "oklch(75% 0.128 150)",
+          "oklch(86% 0.083 150)",
+          "oklch(95% 0.037 150)"
+        ]
+      },
+      "done-sub": {
+        "role": "secondary",
+        "displayName": "Done Sub",
+        "canonical": "#c3e6cd",
+        "tonalRamp": [
+          "oklch(15% 0.068 150)",
+          "oklch(27% 0.105 150)",
+          "oklch(39% 0.135 150)",
+          "oklch(51% 0.150 150)",
+          "oklch(63% 0.150 150)",
+          "oklch(75% 0.128 150)",
+          "oklch(86% 0.083 150)",
+          "oklch(95% 0.037 150)"
+        ]
+      },
+      "text": {
+        "role": "neutral",
+        "displayName": "White",
+        "canonical": "#ffffff",
+        "tonalRamp": [
+          "oklch(15% 0.004 275)",
+          "oklch(27% 0.006 275)",
+          "oklch(39% 0.007 275)",
+          "oklch(51% 0.008 275)",
+          "oklch(63% 0.008 275)",
+          "oklch(75% 0.007 275)",
+          "oklch(86% 0.004 275)",
+          "oklch(95% 0.002 275)"
+        ]
+      },
+      "text2": {
+        "role": "neutral",
+        "displayName": "Secondary Text",
+        "canonical": "#c4c4cc",
+        "tonalRamp": [
+          "oklch(15% 0.004 275)",
+          "oklch(27% 0.006 275)",
+          "oklch(39% 0.007 275)",
+          "oklch(51% 0.008 275)",
+          "oklch(63% 0.008 275)",
+          "oklch(75% 0.007 275)",
+          "oklch(86% 0.004 275)",
+          "oklch(95% 0.002 275)"
+        ]
+      },
+      "text3": {
+        "role": "neutral",
+        "displayName": "Tertiary Text",
+        "canonical": "#dcdce2",
+        "tonalRamp": [
+          "oklch(15% 0.004 275)",
+          "oklch(27% 0.006 275)",
+          "oklch(39% 0.007 275)",
+          "oklch(51% 0.008 275)",
+          "oklch(63% 0.008 275)",
+          "oklch(75% 0.007 275)",
+          "oklch(86% 0.004 275)",
+          "oklch(95% 0.002 275)"
+        ]
+      },
+      "pill": {
+        "role": "neutral",
+        "displayName": "Grey Pill",
+        "canonical": "#47474c",
+        "tonalRamp": [
+          "oklch(15% 0.004 275)",
+          "oklch(27% 0.006 275)",
+          "oklch(39% 0.007 275)",
+          "oklch(51% 0.008 275)",
+          "oklch(63% 0.008 275)",
+          "oklch(75% 0.007 275)",
+          "oklch(86% 0.004 275)",
+          "oklch(95% 0.002 275)"
+        ]
+      },
+      "pill-text": {
+        "role": "neutral",
+        "displayName": "Pill Text",
+        "canonical": "#e4e4e9",
+        "tonalRamp": [
+          "oklch(15% 0.004 275)",
+          "oklch(27% 0.006 275)",
+          "oklch(39% 0.007 275)",
+          "oklch(51% 0.008 275)",
+          "oklch(63% 0.008 275)",
+          "oklch(75% 0.007 275)",
+          "oklch(86% 0.004 275)",
+          "oklch(95% 0.002 275)"
+        ]
+      },
+      "fill": {
+        "role": "neutral",
+        "displayName": "Fill",
+        "canonical": "rgba(255,255,255,.14)",
+        "tonalRamp": [
+          "oklch(15% 0.004 275)",
+          "oklch(27% 0.006 275)",
+          "oklch(39% 0.007 275)",
+          "oklch(51% 0.008 275)",
+          "oklch(63% 0.008 275)",
+          "oklch(75% 0.007 275)",
+          "oklch(86% 0.004 275)",
+          "oklch(95% 0.002 275)"
+        ]
+      },
+      "tile": {
+        "role": "neutral",
+        "displayName": "Tile",
+        "canonical": "rgba(255,255,255,.075)",
+        "tonalRamp": [
+          "oklch(15% 0.004 275)",
+          "oklch(27% 0.006 275)",
+          "oklch(39% 0.007 275)",
+          "oklch(51% 0.008 275)",
+          "oklch(63% 0.008 275)",
+          "oklch(75% 0.007 275)",
+          "oklch(86% 0.004 275)",
+          "oklch(95% 0.002 275)"
+        ]
+      },
+      "card": {
+        "role": "neutral",
+        "displayName": "Well",
+        "canonical": "rgba(11,12,15,.34)",
+        "tonalRamp": [
+          "oklch(15% 0.004 275)",
+          "oklch(27% 0.006 275)",
+          "oklch(39% 0.007 275)",
+          "oklch(51% 0.008 275)",
+          "oklch(63% 0.008 275)",
+          "oklch(75% 0.007 275)",
+          "oklch(86% 0.004 275)",
+          "oklch(95% 0.002 275)"
+        ]
+      },
+      "hair": {
+        "role": "neutral",
+        "displayName": "Hairline",
+        "canonical": "rgba(255,255,255,.1)",
+        "tonalRamp": [
+          "oklch(15% 0.004 275)",
+          "oklch(27% 0.006 275)",
+          "oklch(39% 0.007 275)",
+          "oklch(51% 0.008 275)",
+          "oklch(63% 0.008 275)",
+          "oklch(75% 0.007 275)",
+          "oklch(86% 0.004 275)",
+          "oklch(95% 0.002 275)"
+        ]
+      },
+      "lg-rim": {
+        "role": "neutral",
+        "displayName": "Glass Rim",
+        "canonical": "rgba(255,255,255,.14)",
+        "tonalRamp": [
+          "oklch(15% 0.004 275)",
+          "oklch(27% 0.006 275)",
+          "oklch(39% 0.007 275)",
+          "oklch(51% 0.008 275)",
+          "oklch(63% 0.008 275)",
+          "oklch(75% 0.007 275)",
+          "oklch(86% 0.004 275)",
+          "oklch(95% 0.002 275)"
+        ]
+      },
+      "page": {
+        "role": "neutral",
+        "displayName": "Page",
+        "canonical": "#1b1c1f",
+        "tonalRamp": [
+          "oklch(15% 0.004 275)",
+          "oklch(27% 0.006 275)",
+          "oklch(39% 0.007 275)",
+          "oklch(51% 0.008 275)",
+          "oklch(63% 0.008 275)",
+          "oklch(75% 0.007 275)",
+          "oklch(86% 0.004 275)",
+          "oklch(95% 0.002 275)"
+        ]
+      },
+      "panel-opaque": {
+        "role": "neutral",
+        "displayName": "Opaque Panel",
+        "canonical": "#222327",
+        "tonalRamp": [
+          "oklch(15% 0.004 275)",
+          "oklch(27% 0.006 275)",
+          "oklch(39% 0.007 275)",
+          "oklch(51% 0.008 275)",
+          "oklch(63% 0.008 275)",
+          "oklch(75% 0.007 275)",
+          "oklch(86% 0.004 275)",
+          "oklch(95% 0.002 275)"
+        ]
+      },
+      "control-opaque": {
+        "role": "neutral",
+        "displayName": "Opaque Control",
+        "canonical": "#3c3d43",
+        "tonalRamp": [
+          "oklch(15% 0.004 275)",
+          "oklch(27% 0.006 275)",
+          "oklch(39% 0.007 275)",
+          "oklch(51% 0.008 275)",
+          "oklch(63% 0.008 275)",
+          "oklch(75% 0.007 275)",
+          "oklch(86% 0.004 275)",
+          "oklch(95% 0.002 275)"
+        ]
+      },
+      "card-opaque": {
+        "role": "neutral",
+        "displayName": "Opaque Well",
+        "canonical": "#2c2c2e",
+        "tonalRamp": [
+          "oklch(15% 0.004 275)",
+          "oklch(27% 0.006 275)",
+          "oklch(39% 0.007 275)",
+          "oklch(51% 0.008 275)",
+          "oklch(63% 0.008 275)",
+          "oklch(75% 0.007 275)",
+          "oklch(86% 0.004 275)",
+          "oklch(95% 0.002 275)"
+        ]
+      },
+      "tile-opaque": {
+        "role": "neutral",
+        "displayName": "Opaque Tile",
+        "canonical": "#343338",
+        "tonalRamp": [
+          "oklch(15% 0.004 275)",
+          "oklch(27% 0.006 275)",
+          "oklch(39% 0.007 275)",
+          "oklch(51% 0.008 275)",
+          "oklch(63% 0.008 275)",
+          "oklch(75% 0.007 275)",
+          "oklch(86% 0.004 275)",
+          "oklch(95% 0.002 275)"
+        ]
+      },
+      "video-backing": {
+        "role": "neutral",
+        "displayName": "Video Backing",
+        "canonical": "#131416",
+        "tonalRamp": [
+          "oklch(15% 0.004 275)",
+          "oklch(27% 0.006 275)",
+          "oklch(39% 0.007 275)",
+          "oklch(51% 0.008 275)",
+          "oklch(63% 0.008 275)",
+          "oklch(75% 0.007 275)",
+          "oklch(86% 0.004 275)",
+          "oklch(95% 0.002 275)"
+        ]
+      },
+      "map-chip": {
+        "role": "neutral",
+        "displayName": "Map Chip",
+        "canonical": "rgba(34,35,39,.92)",
+        "tonalRamp": [
+          "oklch(15% 0.004 275)",
+          "oklch(27% 0.006 275)",
+          "oklch(39% 0.007 275)",
+          "oklch(51% 0.008 275)",
+          "oklch(63% 0.008 275)",
+          "oklch(75% 0.007 275)",
+          "oklch(86% 0.004 275)",
+          "oklch(95% 0.002 275)"
+        ]
+      },
+      "route": {
+        "role": "tertiary",
+        "displayName": "Route Orange",
+        "canonical": "#e8692b",
+        "tonalRamp": [
+          "oklch(15% 0.077 45)",
+          "oklch(27% 0.119 45)",
+          "oklch(39% 0.153 45)",
+          "oklch(51% 0.170 45)",
+          "oklch(63% 0.170 45)",
+          "oklch(75% 0.145 45)",
+          "oklch(86% 0.094 45)",
+          "oklch(95% 0.043 45)"
+        ]
+      },
+      "kit-line": {
+        "role": "tertiary",
+        "displayName": "Kit Line",
+        "canonical": "#a9ccff",
+        "tonalRamp": [
+          "oklch(15% 0.063 255)",
+          "oklch(27% 0.098 255)",
+          "oklch(39% 0.126 255)",
+          "oklch(51% 0.140 255)",
+          "oklch(63% 0.140 255)",
+          "oklch(75% 0.119 255)",
+          "oklch(86% 0.077 255)",
+          "oklch(95% 0.035 255)"
+        ]
+      }
+    },
+    "typographyMeta": {
+      "headline": {
+        "displayName": "Headline",
+        "purpose": "Sheet titles: Fleet, Alerts."
+      },
+      "section": {
+        "displayName": "Section",
+        "purpose": "The Earlier heading; stat values use the same size at 600."
+      },
+      "value": {
+        "displayName": "Value",
+        "purpose": "Alert names, tile values, empty-state headings; 16px in rows."
+      },
+      "title": {
+        "displayName": "Title",
+        "purpose": "Button labels, step titles, notice titles."
+      },
+      "body": {
+        "displayName": "Body",
+        "purpose": "Default text; small buttons and links at 600."
+      },
+      "meta": {
+        "displayName": "Meta",
+        "purpose": "Metadata lines, notes, captions, legend (12.5px for tile and step captions)."
+      },
+      "label": {
+        "displayName": "Label",
+        "purpose": "Status pills, badges, tab labels."
+      },
+      "unit": {
+        "displayName": "Unit",
+        "purpose": "Uppercase unit suffixes after values and the SIM / DEMO tags."
+      },
+      "mono": {
+        "displayName": "Mono",
+        "purpose": "The --video hint and raw radio packets."
+      }
+    },
+    "shadows": [
+      {
+        "name": "lg-shine",
+        "value": "inset 0 1px 0 rgba(255,255,255,.3),inset 0 -1px 0 rgba(255,255,255,.08),inset 0 0 16px rgba(255,255,255,.04)",
+        "purpose": "Inner highlights on every glass surface (token --lg-shine)."
+      },
+      {
+        "name": "sheet",
+        "value": "0 20px 56px rgba(0,0,0,.42), 0 2px 6px rgba(0,0,0,.25)",
+        "purpose": "Floating sheets at >= 960px, plus lg-shine."
+      },
+      {
+        "name": "sheet-bottom",
+        "value": "0 -12px 40px rgba(0,0,0,.35)",
+        "purpose": "The bottom sheet below 960px, plus lg-shine."
+      },
+      {
+        "name": "control",
+        "value": "0 10px 28px rgba(0,0,0,.34), 0 1px 3px rgba(0,0,0,.28)",
+        "purpose": "Round controls, control group, tab bar; notices and the empty video tile use the first layer. Plus lg-shine."
+      },
+      {
+        "name": "popover",
+        "value": "0 16px 40px rgba(0,0,0,.45)",
+        "purpose": "Map style menu and the live video tile."
+      },
+      {
+        "name": "marker",
+        "value": "0 4px 12px rgba(0,0,0,.45)",
+        "purpose": "Map markers; status halos (0 0 0 8px) and the selection rings are appended."
+      },
+      {
+        "name": "primary-lift",
+        "value": "inset 0 1px 0 rgba(255,255,255,.5), inset 0 -1px 0 rgba(0,0,0,.14), 0 5px 14px rgba(0,0,0,.3)",
+        "purpose": "Primary button only; neutral, no coloured glow."
+      },
+      {
+        "name": "card-selected",
+        "value": "0 0 0 2px #60a0f8",
+        "purpose": "Ring on the selected alert card."
+      }
+    ],
+    "materials": [
+      {
+        "name": "lg-panel",
+        "background": "linear-gradient(180deg,rgba(46,47,53,.7),rgba(30,31,36,.76))",
+        "backdropFilter": "blur(28px) saturate(1.8) brightness(.6)",
+        "fallback": "#222327",
+        "usedBy": "sheets, map style menu, notices, empty video tile"
+      },
+      {
+        "name": "lg-ctl",
+        "background": "linear-gradient(180deg,rgba(70,72,80,.58),rgba(44,45,52,.64))",
+        "backdropFilter": "blur(14px) saturate(1.9) brightness(.5)",
+        "fallback": "#3c3d43",
+        "usedBy": "round controls, map control group, compass, tab bar"
+      },
+      {
+        "name": "specular-rim",
+        "background": "linear-gradient(145deg,rgba(255,255,255,.55),rgba(255,255,255,.1) 26%,rgba(255,255,255,0) 50%,rgba(255,255,255,.06) 76%,rgba(255,255,255,.3))",
+        "note": "::after, inset -1px, padding 1px, masked to a 1px ring with mask-composite (xor / exclude)."
+      },
+      {
+        "name": "fallbacks",
+        "note": "@supports not (backdrop-filter) and prefers-reduced-transparency: reduce swap --lg-panel #222327, --lg-ctl #3c3d43, --card #2c2c2e, --tile #343338; the latter also sets both filters to none. No SVG refraction: not available to backdrop-filter in Safari."
+      }
+    ],
+    "motion": [
+      {
+        "name": "ease",
+        "value": "cubic-bezier(.16,1,.3,1)",
+        "purpose": "The only easing curve (--ease); every interface transition uses it."
+      },
+      {
+        "name": "press",
+        "value": "0.18s",
+        "purpose": "Button filter, transform and background; hover brightness(1.14), active scale(.97); disclosure chevron."
+      },
+      {
+        "name": "marker",
+        "value": "0.2s",
+        "purpose": "Marker scale on selection (1.1)."
+      },
+      {
+        "name": "tab-color",
+        "value": "0.25s",
+        "purpose": "Tab label colour."
+      },
+      {
+        "name": "video-resize",
+        "value": "0.32s",
+        "purpose": "Video tile width when enlarged."
+      },
+      {
+        "name": "lens",
+        "value": "0.42s",
+        "purpose": "Tab bar lens translateX on the standard ease; no overshoot."
+      },
+      {
+        "name": "ping",
+        "value": "1.9s infinite",
+        "purpose": "Ring on a to-review marker: scale 1 to 2.3, opacity .9 to 0."
+      },
+      {
+        "name": "camera",
+        "value": "600ms smoothstep (fit 800ms, 450ms after a sheet toggle)",
+        "purpose": "Script-driven camera moves; never triggered by data updates."
+      },
+      {
+        "name": "kit-line",
+        "value": "900ms ease-out quart",
+        "purpose": "Kit line draws from the drone to the alert on first appearance."
+      },
+      {
+        "name": "attribution-collapse",
+        "value": "8000ms after map load",
+        "purpose": "Attribution folds to its i button unless hovered or focused."
+      },
+      {
+        "name": "reduced-motion",
+        "value": "animation: none; transition: none (global, !important)",
+        "purpose": "prefers-reduced-motion: reduce; script also draws the kit line complete, scrolls instantly and jumps the camera instead of easing."
+      }
+    ],
+    "breakpoints": [
+      {
+        "name": "narrow",
+        "value": "max-width: 959px",
+        "purpose": "One bottom sheet (--sheet-h 56vh/56dvh), glass tab bar, video top-left, --pip clamp(170px,30vw,260px)."
+      },
+      {
+        "name": "wide",
+        "value": "min-width: 960px",
+        "purpose": "Two floating sheets (Fleet clamp(248px,22vw,300px), Alerts 392px), each collapsible to a round button."
+      },
+      {
+        "name": "mid (script)",
+        "value": "960px to 1199px",
+        "purpose": "Fleet starts collapsed until the operator toggles it (matchMedia in script)."
+      },
+      {
+        "name": "sheet container",
+        "value": "min-width: 560px",
+        "purpose": "Stats move into the header, tiles 4 across, steps side by side."
+      },
+      {
+        "name": "stage container",
+        "value": "max-width: 520px",
+        "purpose": "Scale and attribution move up a row at full width."
+      }
+    ]
+  },
+  "components": [
+    {
+      "name": "Primary Button",
+      "kind": "button",
+      "refersTo": "button-primary",
+      "description": "The one confirming action on a card (Confirm). Blue gradient, dark ink.",
+      "html": "<button class=\"ds-btn-pri\">Confirm</button>",
+      "css": ".ds-btn-pri{min-height:46px;padding:0 16px;border-radius:999px;background:linear-gradient(180deg,#7ab2fa,#5797f6);color:#0a1a2f;font:600 15px/1.35 -apple-system,BlinkMacSystemFont,'SF Pro Text',Inter,'Segoe UI',Roboto,sans-serif;border:0;cursor:pointer;transition:filter .18s cubic-bezier(.16,1,.3,1),transform .18s cubic-bezier(.16,1,.3,1);font-weight:700;box-shadow:inset 0 1px 0 rgba(255,255,255,.5),inset 0 -1px 0 rgba(0,0,0,.14),0 5px 14px rgba(0,0,0,.3)}.ds-btn-pri:hover{filter:brightness(1.14)}.ds-btn-pri:active{transform:scale(.97)}.ds-btn-pri:focus-visible{outline:2px solid #60a0f8;outline-offset:2px}"
+    },
+    {
+      "name": "Secondary Button",
+      "kind": "button",
+      "refersTo": "button-secondary",
+      "description": "Neutral pill for the alternative or closing action (False Alarm, Close Alert).",
+      "html": "<button class=\"ds-btn\">False Alarm</button>",
+      "css": ".ds-btn{min-height:46px;padding:0 16px;border-radius:999px;background:rgba(255,255,255,.14);color:#fff;font:600 15px/1.35 -apple-system,BlinkMacSystemFont,'SF Pro Text',Inter,'Segoe UI',Roboto,sans-serif;border:0;cursor:pointer;transition:filter .18s cubic-bezier(.16,1,.3,1),transform .18s cubic-bezier(.16,1,.3,1);box-shadow:inset 0 1px 0 rgba(255,255,255,.18)}.ds-btn:hover{filter:brightness(1.14)}.ds-btn:active{transform:scale(.97)}.ds-btn:focus-visible{outline:2px solid #60a0f8;outline-offset:2px}"
+    },
+    {
+      "name": "Link Button",
+      "kind": "button",
+      "refersTo": "button-link",
+      "description": "Text-only reversal action: Undo, Start Over, Reopen.",
+      "html": "<button class=\"ds-link\">Start Over</button>",
+      "css": ".ds-link{min-height:44px;padding:0 6px;border-radius:8px;background:none;color:#8cbbfa;font:600 15px/1.35 -apple-system,BlinkMacSystemFont,'SF Pro Text',Inter,'Segoe UI',Roboto,sans-serif;border:0;cursor:pointer;transition:filter .18s cubic-bezier(.16,1,.3,1),transform .18s cubic-bezier(.16,1,.3,1);font-size:14px}.ds-link:hover{filter:brightness(1.14)}.ds-link:active{transform:scale(.97)}.ds-link:focus-visible{outline:2px solid #60a0f8;outline-offset:2px}"
+    },
+    {
+      "name": "Status Pills and Tags",
+      "kind": "chip",
+      "refersTo": "pill-review",
+      "description": "Alert status (To Review, Confirmed, Closed, False Alarm) and the SIM / DEMO tags.",
+      "html": "<span class=\"ds-pills\"><span class=\"ds-pill ds-pill-review\">To Review</span><span class=\"ds-pill ds-pill-confirmed\">Confirmed</span><span class=\"ds-pill ds-pill-closed\">Closed</span><span class=\"ds-pill\">False Alarm</span><span class=\"ds-tag\">SIM</span><span class=\"ds-tag\">DEMO</span></span>",
+      "css": ".ds-pills{display:flex;flex-wrap:wrap;align-items:center;gap:8px}.ds-pill{padding:4px 10px;border-radius:999px;background:rgba(255,255,255,.14);color:#e4e4e9;font:700 12px/1.35 -apple-system,BlinkMacSystemFont,'SF Pro Text',Inter,'Segoe UI',Roboto,sans-serif;white-space:nowrap}.ds-pill-review{background:#f7e674;color:#1c1b10}.ds-pill-confirmed{background:#d23c45;color:#fff}.ds-pill-closed{background:rgba(111,219,140,.16);color:#6fdb8c}.ds-tag{padding:2px 7px;border-radius:999px;background:rgba(255,255,255,.14);color:#e4e4e9;font:700 11px/1.35 -apple-system,BlinkMacSystemFont,'SF Pro Text',Inter,'Segoe UI',Roboto,sans-serif;letter-spacing:.04em}"
+    },
+    {
+      "name": "Intervention Step",
+      "kind": "custom",
+      "refersTo": "step-action",
+      "description": "A step the operator records on a confirmed alert: waiting (blue wash), done (green wash), unavailable (grey).",
+      "html": "<div class=\"ds-steps\"><button class=\"ds-step\"><svg class=\"ds-i\" viewBox=\"0 0 24 24\" aria-hidden=\"true\"><path d=\"M5 4h4l2 5-2.5 1.5a11 11 0 0 0 5 5L15 13l5 2v4a2 2 0 0 1-2 2A16 16 0 0 1 3 6a2 2 0 0 1 2-2z\"/></svg><span><b>Mark Help Called</b><small>Call the medical team first, then tap here</small></span></button><div class=\"ds-step ds-step-done\"><svg class=\"ds-i\" viewBox=\"0 0 24 24\" aria-hidden=\"true\"><path d=\"M5 12.5l4.5 4.5L19 7.5\"/></svg><span><b>Kit Drone Sent<span class=\"ds-tag\">DEMO</span></b><small>Recorded here only. The drone is not commanded yet.</small></span></div><div class=\"ds-step ds-step-off\"><svg class=\"ds-i\" viewBox=\"0 0 24 24\" aria-hidden=\"true\"><path d=\"M4 8h16v11H4z M9 8V5h6v3 M12 11v5 M9.5 13.5h5\"/></svg><span><b>Send Kit Drone</b><small>No live drone with a position</small></span></div></div>",
+      "css": ".ds-i{width:20px;height:20px;flex:none;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}.ds-tag{padding:2px 7px;border-radius:999px;background:rgba(255,255,255,.14);color:#e4e4e9;font:700 11px/1.35 -apple-system,BlinkMacSystemFont,'SF Pro Text',Inter,'Segoe UI',Roboto,sans-serif;letter-spacing:.04em}.ds-steps{display:grid;gap:8px;font-family:-apple-system,BlinkMacSystemFont,'SF Pro Text',Inter,'Segoe UI',Roboto,sans-serif}.ds-step{width:100%;min-height:56px;padding:8px 14px;border:0;border-radius:16px;background:rgba(96,160,248,.18);color:#8cbbfa;display:flex;align-items:center;gap:12px;text-align:left;font:inherit;transition:filter .18s cubic-bezier(.16,1,.3,1),transform .18s cubic-bezier(.16,1,.3,1)}.ds-step>span{display:flex;flex-direction:column;min-width:0}.ds-step b{font-size:15px;font-weight:600;display:flex;align-items:center;gap:8px}.ds-step small{font-size:12.5px;color:#b9c6da}.ds-step-done{background:rgba(111,219,140,.14);color:#6fdb8c}.ds-step-done small{color:#c3e6cd}.ds-step-off{background:rgba(255,255,255,.075);color:#c4c4cc}.ds-step-off small{color:#c4c4cc}button.ds-step{cursor:pointer}button.ds-step:hover{filter:brightness(1.14)}.ds-step:active{transform:scale(.97)}.ds-step:focus-visible{outline:2px solid #60a0f8;outline-offset:2px}"
+    },
+    {
+      "name": "Alert Card",
+      "kind": "card",
+      "refersTo": "card",
+      "description": "An alert waiting for a decision, shown on a panel-glass sheet: header, four value tiles, a position note, actions.",
+      "html": "<div class=\"ds-sheet\"><article class=\"ds-card\"><div class=\"ds-head\"><span class=\"ds-ico\"><svg class=\"ds-i\" viewBox=\"0 0 24 24\" aria-hidden=\"true\"><path d=\"M12 6v7 M12 17v.5\"/></svg></span><span class=\"ds-tt\"><span class=\"ds-top\"><span class=\"ds-nm\">Fallen Runner <span class=\"ds-n\">#5</span><span class=\"ds-tag\">SIM</span></span><span class=\"ds-pill-r\">To Review</span></span><span class=\"ds-meta\">Drone 10 · person #1 · 14:07:20</span></span></div><div class=\"ds-tiles\"><div class=\"ds-tile\"><b>50<span class=\"ds-u\">%</span></b><small>confidence</small></div><div class=\"ds-tile\"><b>4.0<span class=\"ds-u\">M</span></b><small>from the drone</small></div></div><p class=\"ds-note\">Position was typed in on the drone, not measured.</p><div class=\"ds-acts\"><button class=\"ds-cbtn ds-cbtn-pri\">Confirm</button><button class=\"ds-cbtn\">False Alarm</button></div></article></div>",
+      "css": ".ds-i{width:20px;height:20px;flex:none;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}.ds-tag{padding:2px 7px;border-radius:999px;background:rgba(255,255,255,.14);color:#e4e4e9;font:700 11px/1.35 -apple-system,BlinkMacSystemFont,'SF Pro Text',Inter,'Segoe UI',Roboto,sans-serif;letter-spacing:.04em}.ds-u{font-size:11px;font-weight:700;letter-spacing:.04em;margin-left:2px}.ds-sheet{position:relative;background:linear-gradient(180deg,rgba(46,47,53,.7),rgba(30,31,36,.76));border:1px solid rgba(255,255,255,.14);-webkit-backdrop-filter:blur(28px) saturate(1.8) brightness(.6);backdrop-filter:blur(28px) saturate(1.8) brightness(.6);padding:16px;border-radius:28px;max-width:392px;color:#fff;font:14px/1.35 -apple-system,BlinkMacSystemFont,'SF Pro Text',Inter,'Segoe UI',Roboto,sans-serif;font-variant-numeric:tabular-nums;box-shadow:0 20px 56px rgba(0,0,0,.42),0 2px 6px rgba(0,0,0,.25),inset 0 1px 0 rgba(255,255,255,.3),inset 0 -1px 0 rgba(255,255,255,.08),inset 0 0 16px rgba(255,255,255,.04)}.ds-sheet::after{content:'';position:absolute;inset:-1px;border-radius:inherit;padding:1px;pointer-events:none;background:linear-gradient(145deg,rgba(255,255,255,.55),rgba(255,255,255,.1) 26%,rgba(255,255,255,0) 50%,rgba(255,255,255,.06) 76%,rgba(255,255,255,.3));-webkit-mask:linear-gradient(#000 0 0) content-box,linear-gradient(#000 0 0);-webkit-mask-composite:xor;mask:linear-gradient(#000 0 0) content-box exclude,linear-gradient(#000 0 0)}.ds-card{background:rgba(11,12,15,.34);border-radius:20px;padding:14px;display:flex;flex-direction:column;gap:12px}.ds-head{display:flex;align-items:center;gap:12px}.ds-ico{width:38px;height:38px;flex:none;border-radius:11px;display:flex;align-items:center;justify-content:center;background:#f7e674;color:#1c1b10}.ds-tt{flex:1;min-width:0;display:flex;flex-direction:column;gap:2px}.ds-top{display:flex;align-items:center;justify-content:space-between;gap:8px}.ds-nm{font-size:17px;font-weight:600;display:flex;align-items:center;flex-wrap:wrap;gap:2px 8px}.ds-n{color:#c4c4cc;font-weight:400}.ds-pill-r{padding:4px 10px;border-radius:999px;background:#f7e674;color:#1c1b10;font-size:12px;font-weight:700;white-space:nowrap}.ds-meta{color:#c4c4cc;font-size:13px}.ds-tiles{display:grid;grid-template-columns:1fr 1fr;gap:8px}.ds-tile{background:rgba(255,255,255,.075);border-radius:12px;padding:9px 12px}.ds-tile b{display:block;font-size:17px;font-weight:600}.ds-tile small{display:block;color:#c4c4cc;font-size:12.5px}.ds-note{margin:0;color:#dcdce2;font-size:13px}.ds-acts{display:grid;grid-template-columns:1fr 1fr;gap:8px}.ds-cbtn{min-height:46px;padding:0 16px;border-radius:999px;background:rgba(255,255,255,.14);color:#fff;font:600 15px/1.35 -apple-system,BlinkMacSystemFont,'SF Pro Text',Inter,'Segoe UI',Roboto,sans-serif;border:0;cursor:pointer;transition:filter .18s cubic-bezier(.16,1,.3,1),transform .18s cubic-bezier(.16,1,.3,1);box-shadow:inset 0 1px 0 rgba(255,255,255,.18)}.ds-cbtn-pri{background:linear-gradient(180deg,#7ab2fa,#5797f6);color:#0a1a2f;font-weight:700;box-shadow:inset 0 1px 0 rgba(255,255,255,.5),inset 0 -1px 0 rgba(0,0,0,.14),0 5px 14px rgba(0,0,0,.3)}.ds-cbtn:hover{filter:brightness(1.14)}.ds-cbtn:active{transform:scale(.97)}.ds-cbtn:focus-visible{outline:2px solid #60a0f8;outline-offset:2px}"
+    },
+    {
+      "name": "Drone Rows",
+      "kind": "custom",
+      "refersTo": "row",
+      "description": "Grouped rows in the Fleet sheet: live, selected, and no-signal states.",
+      "html": "<div class=\"ds-group\"><button class=\"ds-row ds-row-sel\"><span class=\"ds-num\">10</span><span class=\"ds-rt\"><span class=\"ds-rn\">Drone 10<span class=\"ds-tag\">SIM</span></span><span class=\"ds-rm\">66<span class=\"ds-u\">%</span> · Live</span></span><span class=\"ds-chk\"><svg class=\"ds-i\" viewBox=\"0 0 24 24\" aria-hidden=\"true\"><path d=\"M5 12.5l4.5 4.5L19 7.5\"/></svg></span></button><button class=\"ds-row\"><span class=\"ds-num ds-num-off\">11</span><span class=\"ds-rt\"><span class=\"ds-rn\">Drone 11</span><span class=\"ds-rm\"><span class=\"ds-bad\">No signal</span> · last heard 12 s ago</span></span></button></div>",
+      "css": ".ds-i{width:20px;height:20px;flex:none;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}.ds-tag{padding:2px 7px;border-radius:999px;background:rgba(255,255,255,.14);color:#e4e4e9;font:700 11px/1.35 -apple-system,BlinkMacSystemFont,'SF Pro Text',Inter,'Segoe UI',Roboto,sans-serif;letter-spacing:.04em}.ds-u{font-size:11px;font-weight:700;letter-spacing:.04em;margin-left:2px}.ds-group{background:rgba(11,12,15,.34);border-radius:20px;overflow:hidden;max-width:300px;font:14px/1.35 -apple-system,BlinkMacSystemFont,'SF Pro Text',Inter,'Segoe UI',Roboto,sans-serif;font-variant-numeric:tabular-nums;color:#fff}.ds-row{position:relative;width:100%;min-height:64px;padding:10px 14px;border:0;background:none;color:inherit;font:inherit;text-align:left;display:flex;align-items:center;gap:12px;cursor:pointer;transition:filter .18s cubic-bezier(.16,1,.3,1)}.ds-row+.ds-row::before{content:'';position:absolute;left:60px;right:0;top:0;height:1px;background:rgba(255,255,255,.1)}.ds-row-sel{background:rgba(96,160,248,.16)}.ds-row:hover{filter:brightness(1.14)}.ds-row:focus-visible{outline:2px solid #60a0f8;outline-offset:-2px;border-radius:20px}.ds-num{width:34px;height:34px;flex:none;border-radius:50%;background:#60a0f8;color:#0a1a2f;font-weight:700;display:flex;align-items:center;justify-content:center}.ds-num-off{background:rgba(255,255,255,.14);color:#e4e4e9}.ds-rt{flex:1;min-width:0;display:flex;flex-direction:column;gap:2px}.ds-rn{font-size:16px;font-weight:600;display:flex;align-items:center;gap:8px}.ds-rm{color:#c4c4cc;font-size:13px}.ds-row-sel .ds-rm{color:#b9c6da}.ds-bad{color:#ffa0a6}.ds-chk{color:#8cbbfa;display:flex}"
+    },
+    {
+      "name": "Stat Header",
+      "kind": "custom",
+      "refersTo": "sheet",
+      "description": "Three figures at the top of the Alerts sheet: to review, drones live, last update.",
+      "html": "<div class=\"ds-stats\"><div><b>2<span class=\"ds-u\">ALERTS</span></b><small>to review</small></div><i></i><div><b>2/2<span class=\"ds-u\">DRONES</span></b><small>live</small></div><i></i><div><b>14:08:00</b><small>last update</small></div></div>",
+      "css": ".ds-u{font-size:11px;font-weight:700;letter-spacing:.04em;margin-left:2px}.ds-stats{display:flex;align-items:stretch;gap:13px;padding:0 4px 12px;border-bottom:1px solid rgba(255,255,255,.1);color:#fff;font-family:-apple-system,BlinkMacSystemFont,'SF Pro Text',Inter,'Segoe UI',Roboto,sans-serif;font-variant-numeric:tabular-nums}.ds-stats b{display:block;font-size:19px;font-weight:600;white-space:nowrap}.ds-stats small{display:block;color:#c4c4cc;font-size:13px}.ds-stats i{flex:none;width:1px;background:rgba(255,255,255,.12)}"
+    },
+    {
+      "name": "Map Controls",
+      "kind": "custom",
+      "refersTo": "control-round",
+      "description": "Control-glass buttons over the map: the style / 3D group and a standalone round control.",
+      "html": "<div class=\"ds-ctls\"><div class=\"ds-ctl-group\"><button aria-label=\"Map style\"><svg class=\"ds-i\" viewBox=\"0 0 24 24\" aria-hidden=\"true\"><path d=\"M12 4l9 5-9 5-9-5z M3 14l9 5 9-5\"/></svg></button><button aria-pressed=\"true\">3D</button></div><button class=\"ds-ctl\" aria-label=\"Show the whole route\"><svg class=\"ds-i\" viewBox=\"0 0 24 24\" aria-hidden=\"true\"><path d=\"M4 9V5h4 M16 5h4v4 M20 15v4h-4 M8 19H4v-4\"/></svg></button></div>",
+      "css": ".ds-i{width:20px;height:20px;flex:none;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}.ds-ctls{display:flex;flex-direction:column;align-items:center;gap:10px;width:48px;color:#fff;font-family:-apple-system,BlinkMacSystemFont,'SF Pro Text',Inter,'Segoe UI',Roboto,sans-serif}.ds-ctl,.ds-ctl-group{position:relative;background:linear-gradient(180deg,rgba(70,72,80,.58),rgba(44,45,52,.64));border:1px solid rgba(255,255,255,.14);-webkit-backdrop-filter:blur(14px) saturate(1.9) brightness(.5);backdrop-filter:blur(14px) saturate(1.9) brightness(.5);box-shadow:0 10px 28px rgba(0,0,0,.34),0 1px 3px rgba(0,0,0,.28),inset 0 1px 0 rgba(255,255,255,.3),inset 0 -1px 0 rgba(255,255,255,.08),inset 0 0 16px rgba(255,255,255,.04)}.ds-ctl::after,.ds-ctl-group::after{content:'';position:absolute;inset:-1px;border-radius:inherit;padding:1px;pointer-events:none;background:linear-gradient(145deg,rgba(255,255,255,.55),rgba(255,255,255,.1) 26%,rgba(255,255,255,0) 50%,rgba(255,255,255,.06) 76%,rgba(255,255,255,.3));-webkit-mask:linear-gradient(#000 0 0) content-box,linear-gradient(#000 0 0);-webkit-mask-composite:xor;mask:linear-gradient(#000 0 0) content-box exclude,linear-gradient(#000 0 0)}.ds-ctl{width:48px;height:48px;border-radius:50%;display:flex;align-items:center;justify-content:center;color:inherit;cursor:pointer;transition:filter .18s cubic-bezier(.16,1,.3,1),transform .18s cubic-bezier(.16,1,.3,1)}.ds-ctl-group{display:flex;flex-direction:column;border-radius:24px}.ds-ctl-group button{width:46px;height:48px;border:0;background:none;color:#dcdce2;border-radius:24px;display:flex;align-items:center;justify-content:center;font:700 15px -apple-system,BlinkMacSystemFont,'SF Pro Text',Inter,'Segoe UI',Roboto,sans-serif;cursor:pointer}.ds-ctl-group button+button{border-top:1px solid rgba(255,255,255,.1);border-radius:0 0 24px 24px}.ds-ctl-group button[aria-pressed=true]{color:#b4d3fc}.ds-ctl-group button:hover{filter:brightness(1.14)}.ds-ctl-group button:focus-visible{outline:2px solid #60a0f8;outline-offset:-3px}.ds-ctl:hover{filter:brightness(1.14)}.ds-ctl:active{transform:scale(.97)}.ds-ctl:focus-visible{outline:2px solid #60a0f8;outline-offset:2px}"
+    },
+    {
+      "name": "Tab Bar",
+      "kind": "nav",
+      "refersTo": "tabbar-item",
+      "description": "Narrow-layout navigation: a control-glass capsule with a sliding lens under the selected tab.",
+      "html": "<nav class=\"ds-tabs\"><button class=\"ds-on\"><svg class=\"ds-i\" viewBox=\"0 0 24 24\" aria-hidden=\"true\"><path d=\"M12 4a6 6 0 0 0-6 6v4l-2 3h16l-2-3v-4a6 6 0 0 0-6-6z M10 20h4\"/></svg>Alerts</button><button><svg class=\"ds-i\" viewBox=\"0 0 24 24\" aria-hidden=\"true\"><path d=\"M10 12a2 2 0 1 0 4 0a2 2 0 1 0-4 0 M10.6 10.6L7.3 7.3 M13.4 10.6l3.3-3.3 M10.6 13.4l-3.3 3.3 M13.4 13.4l3.3 3.3 M3 5.5a2.5 2.5 0 1 0 5 0a2.5 2.5 0 1 0-5 0 M16 5.5a2.5 2.5 0 1 0 5 0a2.5 2.5 0 1 0-5 0 M3 18.5a2.5 2.5 0 1 0 5 0a2.5 2.5 0 1 0-5 0 M16 18.5a2.5 2.5 0 1 0 5 0a2.5 2.5 0 1 0-5 0\"/></svg>Fleet</button><button><svg class=\"ds-i\" viewBox=\"0 0 24 24\" aria-hidden=\"true\"><path d=\"M9 4L3 6v14l6-2 6 2 6-2V4l-6 2-6-2z M9 4v14 M15 6v14\"/></svg>Map</button></nav>",
+      "css": ".ds-i{width:20px;height:20px;flex:none;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}.ds-tabs{position:relative;background:linear-gradient(180deg,rgba(70,72,80,.58),rgba(44,45,52,.64));border:1px solid rgba(255,255,255,.14);-webkit-backdrop-filter:blur(14px) saturate(1.9) brightness(.5);backdrop-filter:blur(14px) saturate(1.9) brightness(.5);box-shadow:0 10px 28px rgba(0,0,0,.34),0 1px 3px rgba(0,0,0,.28),inset 0 1px 0 rgba(255,255,255,.3),inset 0 -1px 0 rgba(255,255,255,.08),inset 0 0 16px rgba(255,255,255,.04);display:inline-flex;gap:4px;padding:6px;border-radius:36px;font-family:-apple-system,BlinkMacSystemFont,'SF Pro Text',Inter,'Segoe UI',Roboto,sans-serif}.ds-tabs::after{content:'';position:absolute;inset:-1px;border-radius:inherit;padding:1px;pointer-events:none;background:linear-gradient(145deg,rgba(255,255,255,.55),rgba(255,255,255,.1) 26%,rgba(255,255,255,0) 50%,rgba(255,255,255,.06) 76%,rgba(255,255,255,.3));-webkit-mask:linear-gradient(#000 0 0) content-box,linear-gradient(#000 0 0);-webkit-mask-composite:xor;mask:linear-gradient(#000 0 0) content-box exclude,linear-gradient(#000 0 0)}.ds-tabs::before{content:'';position:absolute;left:6px;top:6px;bottom:6px;width:104px;border-radius:30px;background:linear-gradient(180deg,rgba(255,255,255,.22),rgba(255,255,255,.1));box-shadow:inset 0 1px 0 rgba(255,255,255,.5),inset 0 -1px 0 rgba(255,255,255,.12),0 4px 12px rgba(0,0,0,.22);transition:transform .42s cubic-bezier(.16,1,.3,1)}.ds-tabs button{position:relative;width:104px;height:56px;border:0;background:none;border-radius:30px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px;color:rgba(255,255,255,.8);font:600 12px -apple-system,BlinkMacSystemFont,'SF Pro Text',Inter,'Segoe UI',Roboto,sans-serif;cursor:pointer;transition:color .25s cubic-bezier(.16,1,.3,1)}.ds-tabs button .ds-i{width:22px;height:22px}.ds-tabs button.ds-on,.ds-tabs button:hover{color:#fff}.ds-tabs button:focus-visible{outline:2px solid #60a0f8;outline-offset:2px}"
+    }
+  ],
+  "narrative": {
+    "northStar": "Glass on the Mountain",
+    "overview": "The terrain is the screen. A 3D map of the race course fills the viewport at every size, and everything the operator reads or presses is dark tinted glass resting on it: two sheets that hug their content, a column of round controls, a tab bar on tablets. The glass is \"Liquid Glass\" built in CSS alone: a tinted charcoal gradient, a backdrop blur with boosted saturation and lowered brightness, a specular rim drawn with a masked gradient, and inner highlights. It is deliberately dense. This is an operating surface for one person deciding whether a detection is an emergency, so the material is tuned for text contrast over the lightest basemap first and for translucency second.\n\nInside the glass the system is quiet: neutral greys, one blue for anything the operator can act on or has selected, and three status colours that only ever mean a status. Values are large and tabular with small uppercase unit suffixes. Controls are round or pill-shaped and at least 44px. The vocabulary (dark sheets over a map, round floating controls, grouped rows, a blue accent) follows the Slopes app at the team's request; its name, logo, icons and artwork are not used.\n\nThe whole interface is one string (`PAGE`) inside `base_station.py`, served by a Python standard-library HTTP server. There is no build step, no framework, no separate stylesheet, and no asset besides MapLibre and the map tiles. The Python source stays ASCII-only: non-ASCII characters in the page are written as escapes (`\\u00b7` for the middle dot, `\\u00b0` for the degree sign). `map_fx.js` is the map's terrain shader and belongs to the map's look, not to this system.",
+    "keyCharacteristics": [
+      "Full-bleed map at every breakpoint; panels float over it and never box it.",
+      "Two glass weights: dense panels for text, lighter controls for buttons. Cards inside a sheet are darker wells, not more glass.",
+      "Neutral glass plus one blue action colour; yellow, red, green and grey carry status only.",
+      "System font stack, tabular numerals, values with 11px bold uppercase unit suffixes.",
+      "Round and pill geometry, 44px minimum targets, touch-first details for iPad.",
+      "Opaque fallbacks when `backdrop-filter` is missing or the system asks for reduced transparency.",
+      "The station never claims an action it did not take."
+    ],
+    "rules": [
+      {
+        "name": "The One Blue Rule",
+        "body": "Blue means \"you can act on this\" or \"you selected this\". Nothing is blue for decoration, and no second accent exists.",
+        "section": "colors"
+      },
+      {
+        "name": "The Status-Only Rule",
+        "body": "Yellow = to review, red = confirmed, green = recorded or closed, grey = dismissed. A status colour never appears on an element that does not carry that status.",
+        "section": "colors"
+      },
+      {
+        "name": "The 4.5 Floor Rule",
+        "body": "Every text colour holds at least 4.5:1 on the glass it sits on, measured over the lightest basemap (\"Map\"). The glass densities exist to guarantee this; do not thin a panel to show more terrain.",
+        "section": "colors"
+      },
+      {
+        "name": "The Say-So Rule",
+        "body": "Simulated data wears a `SIM` tag; the record-only kit dispatch wears a `DEMO` tag, everywhere it appears (card step, drone row, map chip).",
+        "section": "colors"
+      },
+      {
+        "name": "The Unit Suffix Rule",
+        "body": "A measured value is a number at value weight followed immediately by its unit in the 11px bold uppercase style. Units are typed in capitals in the markup; there is no `text-transform` and no real small-caps feature.",
+        "section": "typography"
+      },
+      {
+        "name": "The No Web Font Rule",
+        "body": "The station must work on a field laptop with a poor connection. Nothing in the type system may require a download.",
+        "section": "typography"
+      },
+      {
+        "name": "The Two Weights Rule",
+        "body": "Anything that holds text is panel glass. Anything that is only a button over the map is control glass. Do not invent a third density.",
+        "section": "elevation"
+      },
+      {
+        "name": "The Wells Rule",
+        "body": "Inside a sheet, grouping is done by sinking (a darker fill), never by stacking another glass layer, drawing a ring, or adding a drop shadow.",
+        "section": "elevation"
+      },
+      {
+        "name": "The Opaque Exit Rule",
+        "body": "Any new glass surface must take its fill and filter from the `--lg-*` tokens so both fallbacks cover it automatically.",
+        "section": "elevation"
+      }
+    ],
+    "dos": [
+      "Do keep the map full-bleed and let panels float on it; fit and centre against the free stage area.",
+      "Do build new surfaces from the two glass weights and the `--lg-*` tokens, with the 1px rim and the specular `::after` ring.",
+      "Do group content inside a sheet as darker wells (`card`), with value tiles one step lighter (`tile`).",
+      "Do keep every text colour at or above 4.5:1 on its glass over the \"Map\" basemap.",
+      "Do write values as number + 11px bold uppercase unit, with tabular numerals.",
+      "Do make every target at least 44px and keep `touch-action: manipulation`.",
+      "Do label buttons in Title Case with the operator's action (\"Mark Help Called\", \"Send Kit Drone\", \"Close Alert\") and say plainly what was only recorded (\"Recorded here only. The drone is not commanded yet.\").",
+      "Do tag simulated data `SIM` and the kit dispatch `DEMO` wherever they appear.",
+      "Do keep the Python source ASCII-only (escape non-ASCII characters) and everything inline in the one `PAGE` string."
+    ],
+    "donts": [
+      "Don't use blue for anything that is neither an action nor a selection, and don't add a second accent.",
+      "Don't use yellow, red or green for decoration, emphasis or branding.",
+      "Don't thin the glass, lighten the tint or drop the brightness filter to show more terrain.",
+      "Don't stack glass on glass inside a sheet, or give wells a ring or a drop shadow.",
+      "Don't put the map in a box, add a header bar, or split the screen into dashboard columns.",
+      "Don't load web fonts, icon fonts, images or any asset beyond MapLibre and the map tiles.",
+      "Don't use bounce, spring or overshoot easing, or a coloured glow under a button.",
+      "Don't attempt SVG refraction on the backdrop; it does not work in Safari.",
+      "Don't word a control as if the station acted (\"Help Called\" before the operator marks it, \"Drone Dispatched\" for a record).",
+      "Don't show a pin, a value or an \"all clear\" the station has no data for.",
+      "Don't move the camera when data updates."
+    ]
+  }
+}
