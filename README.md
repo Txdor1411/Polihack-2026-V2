@@ -15,6 +15,7 @@ de 20 de octeți la bază și se poate apropia de persoană până la 2,5 metri.
 | `drone_node.py` | programul de pe dronă: cameră, detecție, alertă, flux video, apropiere |
 | `base_station.py` | stația de bază: hartă, flotă, verificarea alertelor și intervenția |
 | `camera_test.py` | test cu cameră sau fișier video, braț ridicat, alerte UDP și previzualizare live |
+| `demo.py` | demo-ul de pe laptop cu o singură comandă: stația + camera (+ drone simulate) |
 | `map_fx.js` | aspectul „Teren” al hărții: sol desenat de shader, copaci și clădiri 3D (opțional) |
 | `tracker.yaml` | pragurile de urmărire, coborâte pentru oameni întinși |
 | `fake_fleet.py` | drone simulate pe hartă, marcate „simulat” |
@@ -41,6 +42,41 @@ Deschideți `http://localhost:8000`. Ridicați un braț lângă cap și țineți
 Implicit, camera are ID-ul 240 și trimite un pachet de stare la fiecare două secunde cât timp primește cadre. Alertele folosesc `ARM_UP` (tip 3) cu `FLAG_CAMERA_TEST` (`0x04`) în pachetele existente de 20 de octeți, pe UDP 5005. Câmpul de încredere reprezintă detecția persoanei. Pentru o altă cameră folosiți `--source 1`, calea unui fișier video sau un URL acceptat de OpenCV. Modelul implicit este `yolo26n-pose.pt`. La prima rulare se descarcă prin Ultralytics sau puteți alege greutățile locale cu `--model CALE`. Opriți cele două procese cu Ctrl+C în terminalele lor.
 
 Pentru o tabletă din aceeași rețea, porniți camera cu `--stream-host 0.0.0.0` și dați stației `--video http://IP_LAPTOP:8080/stream`, înlocuind `IP_LAPTOP` cu IP-ul laptopului. Pe tabletă folosiți `http://IP_LAPTOP:8000`. Fluxul este accesibil implicit doar pe laptop.
+
+### Cu o singură comandă
+
+```sh
+python3 demo.py --fleet
+```
+
+`demo.py` pornește stația, camera laptopului și, cu `--fleet`, două drone simulate lângă traseu; Ctrl+C le
+oprește pe toate. Scrie adresa pentru laptop (`http://localhost:8000`) și pe cea pentru tabletă. Alte opțiuni:
+`--source 1` (altă cameră sau un fișier video), `--no-camera` (pornește cu camera oprită), `--route alt.geojson`,
+`--fleet LAT,LON` (dronele simulate lângă alt punct), `--here LAT,LON` (locul laptopului, scris de mână).
+
+- **Doar camera.** Cât merge `demo.py`, scrieți `c` și Enter în terminalul lui: oprește sau pornește numai camera;
+  stația și alertele rămân. Cât e oprită, caseta video spune asta în loc să țină ultimul cadru.
+- **Traseu desenat pe hartă.** În pagina deschisă pe laptop, **Fleet → Draw New Route**: fiecare click pe hartă
+  adaugă un punct, **Undo** îl scoate pe ultimul, **Save Route** îl salvează. Stația îl scrie în
+  `route.drawn.geojson` (nu intră în git; `route.geojson` rămâne neatins), paginile deschise și aplicația de
+  tabletă se încarcă din nou cu el, iar dronele simulate pornite cu `--fleet` se mută lângă el. La următoarea
+  pornire stația îl folosește tot pe el, dacă nu primește `--route`. **Use the Original Route** îl șterge.
+  Se desenează doar linia traseului (cu Start și Finish), nu și sectorul fără voluntari.
+- Stația merge cu Python-ul cu care ați pornit `demo.py`, iar detecția cu cel din `.venv`, dacă există
+  (`camera_test.py` cere Python 3.10 sau mai nou). Pe macOS firewall-ul întreabă separat pentru fiecare Python
+  care primește conexiuni din rețea; de aceea imaginea camerei rămâne pe laptop (`127.0.0.1:8080`) și trece
+  prin stație: pagina o cere de la `/video` (`--relay-video`), iar tableta are nevoie doar de portul 8000.
+  Imaginea o vede deci oricine ajunge la stație în aceeași rețea.
+- La prima pornire macOS întreabă de accesul la cameră pentru programul din care ați pornit (Terminal,
+  VS Code…). `demo.py` așteaptă răspunsul până la 10 minute; stația merge între timp.
+- **Locul camerei pe hartă.** Camera de test nu trimite poziție. În pagina deschisă pe laptop
+  (`http://localhost:8000`), în **Fleet**, **Use This Laptop's Location** cere browserului locul laptopului și
+  îl dă stației (`POST /api/here`, primit doar de pe laptop). De atunci camera apare pe hartă, iar alertele ei
+  noi primesc un pin acolo, cu sursa **Laptop** și precizia spusă de browser. E locul laptopului, nu poziția
+  măsurată a alergătorului, iar alertele venite înainte rămân fără pin. Dacă stația repornește, pagina trimite
+  locul din nou singură, cât timp browserul mai are voie. Fără browser: `--here LAT,LON`.
+- Pasul **Send Kit Drone** propune doar drone, niciodată camera de test. Dronele simulate stau lângă traseu;
+  pentru un demo într-o sală, puneți-le lângă voi cu `--fleet LAT,LON` și dați stației un traseu din zonă.
 
 ## Demonstrația existentă pentru cădere și semnul X
 
@@ -207,7 +243,8 @@ python drone_node.py --source picam --base-host <IP laptop> --mav /dev/serial0 -
 
 ## Ce a fost testat
 
-- 31 de teste automate pentru reguli, comandă, pachet și stația de bază.
+- 48 de teste automate pentru reguli, comandă, pachet, stația de bază și testul cu cameră
+  (`test_camera.py` cere pachetele din `requirements.txt`).
 - Lanțul complet pe laptop, cu un video de test (o fotografie cu oameni, rotită la orizontală):
   detecție, alertă „căzut” după 5 secunde, pachet primit la bază, flux video. Circa 25 ms pe cadru
   pe procesorul laptopului.
@@ -232,9 +269,21 @@ python drone_node.py --source picam --base-host <IP laptop> --mav /dev/serial0 -
   Mișcarea a fost privită cadru cu cadru: în pagină din mărimea citită la fiecare cadru, în aplicație
   dintr-o filmare a simulatorului.
 - `npm run qr` (în `tablet/`): codul desenat în terminal a fost citit înapoi cu un decodor și dă adresa bună.
+- `demo.py --fleet` pe un MacBook (macOS, Python 3.9 pentru stație, 3.12 în `.venv` pentru detecție): camera
+  laptopului se deschide după ce accesul e acordat, imaginea ajunge în pagină prin `/video` și la adresa din
+  rețea, „Camera test 240” apare în Fleet, iar închiderea terminalului oprește tot. Detecția a rulat și pe un
+  video de probă (o fotografie cu oameni): persoanele sunt numerotate în imagine.
+- Locul laptopului: `POST /api/here` (refuzat din rețea, fără JSON sau cu valori greșite), camera și alerta ei
+  nouă puse pe hartă, cardul cu sursa „Laptop”, drona cu trusa aleasă dintre drone. În Chromium, cu locul dat
+  de un browser simulat (un punct de probă), nu de unul adevărat.
 
 ## Ce nu a fost testat
 
+- Desenarea traseului cu mouse-ul sau cu degetul: punctele au fost puse din cod, în Chromium, la 1280×800.
+  Salvarea, reîncărcarea paginii, revenirea la traseul inițial și mutarea dronelor simulate au fost probate așa.
+- Locul laptopului citit de un browser adevărat (Safari sau Chrome, cu Location Services) și etichetele lui
+  în aplicația de tabletă: acolo codul a fost doar verificat de TypeScript.
+- `demo.py` pe Windows și pe Linux.
 - Un om real întins pe jos, văzut de sus dintr-un unghi de 45 de grade. Fotografia rotită e doar o
   aproximare; modelul dă scoruri mici pentru oameni întinși, deci acesta e primul lucru de probat.
 - Semnul X cu o persoană reală (doar pe puncte construite de mână).

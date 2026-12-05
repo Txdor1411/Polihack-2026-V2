@@ -3,6 +3,7 @@ import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { CircleButton, Empty, Group, pressed, Tag, Title, Unit } from './bits';
 import { Icon, type IconName } from './Icon';
 import {
+  accText,
   alertName,
   etaText,
   hasPos,
@@ -283,16 +284,20 @@ function AlertCard({
         <Tile roomy={roomy} value={a.camera_test ? '—' : Math.round(a.bearing) + '°'} label="bearing" />
         <Tile
           roomy={roomy}
-          value={pos ? (a.gps ? 'GPS' : 'Manual') : 'None'}
+          value={pos ? (a.here ? 'Laptop' : a.gps ? 'GPS' : 'Manual') : 'None'}
           label={pos ? a.lat.toFixed(5) + ', ' + a.lon.toFixed(5) : 'no position sent'}
           oneLine={pos}
         />
       </View>
       <Text style={st.note}>
         {pos
-          ? a.gps
-            ? "Position is the drone's GPS when it reported, not the runner's confirmed spot."
-            : 'Position was typed in on the drone, not measured.'
+          ? a.here
+            ? "Position is the station laptop's location" +
+              (a.acc != null ? ' (within ' + accText(a.acc) + ')' : '') +
+              ", where the test camera is. It is not the runner's measured spot."
+            : a.gps
+              ? "Position is the drone's GPS when it reported, not the runner's confirmed spot."
+              : 'Position was typed in on the drone, not measured.'
           : 'No position was sent with this alert, so it has no pin on the map.'}
       </Text>
       {acts}

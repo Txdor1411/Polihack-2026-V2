@@ -3,10 +3,12 @@ Doar biblioteca standard.   python base_station.py [--video http://IP_PI:8080/st
 import argparse
 import html
 import json
+import math
 import os
 import socket
 import threading
 import time
+import urllib.request
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from urllib.parse import parse_qs, urlparse
 
@@ -15,10 +17,21 @@ from link import FLAG_CAMERA_TEST, FLAG_GPS, FLAG_SIM, KIND_NAMES, MSG_STATUS, P
 
 STATE = {"alerts": [], "drones": {}, "raw": []}
 LOCK = threading.Lock()
+BOOT = time.time()                   # cand a pornit statia: pagina se reincarca singura daca vede alta pornire
 VIDEO_URL = ""
+VIDEO_RELAY = False                  # --relay-video: pagina ia imaginea de la statie (/video), nu direct de la sursa
 DEM_TILES = ""                       # --dem-url: alta sursa de relief (sau una gresita, pentru testul de fallback)
 ROUTE_BYTES = None
 ROUTE_CENTER = [23.59, 46.77]        # [lon, lat]; inlocuit cu centrul traseului la incarcare
+# Traseul desenat in pagina se salveaza separat (fisierul nu intra in git) si nu atinge route.geojson. La pornire statia
+# il foloseste pe el, daca exista si nu s-a dat --route; "Use the Original Route" din pagina il sterge.
+DRAWN_PATH = os.path.join(os.path.dirname(os.path.abspath(__file__)), "route.drawn.geojson")
+ROUTE_ORIGINAL = ""                  # fisierul de traseu cu care a pornit statia
+ROUTE_DRAWN = False                  # pe harta e traseul desenat
+ROUTE_REV = 0                        # creste la fiecare schimbare de traseu: paginile deschise se incarca din nou
+# Locul laptopului pe care merge camera de test (camera_test.py nu trimite pozitie): dat cu --here sau trimis de pagina
+# deschisa chiar pe laptop. {"lat", "lon", "acc" (metri sau None), "src" ("browser" | "typed")}. Nu e pozitia alergatorului.
+HERE = None
 
 
 def handle_packet(data, now=None):
@@ -26,20 +39,49 @@ def handle_packet(data, now=None):
     p = Packet.unpack(data)
     camera_test = bool(p.flags & FLAG_CAMERA_TEST)
     with LOCK:
+        # camera de test fara pozitie sta la locul laptopului, daca statia il stie; "here" spune de unde e pozitia
+        here = HERE if camera_test and not (p.lat or p.lon) else None
+        lat, lon = (here["lat"], here["lon"]) if here else (p.lat, p.lon)
+        placed = {"here": here["src"] if here else "", "acc": here["acc"] if here else None}
         STATE["raw"] = ([f"{time.strftime('%H:%M:%S', time.localtime(now))}  {data.hex()}"] + STATE["raw"])[:8]
         STATE["drones"][p.drone_id] = {
-            "id": p.drone_id, "lat": p.lat, "lon": p.lon, "battery": p.battery_pct,
-            "gps": bool(p.flags & FLAG_GPS), "sim": bool(p.flags & FLAG_SIM), "camera_test": camera_test, "seen": now}
+            "id": p.drone_id, "lat": lat, "lon": lon, "battery": p.battery_pct,
+            "gps": bool(p.flags & FLAG_GPS), "sim": bool(p.flags & FLAG_SIM), "camera_test": camera_test, "seen": now,
+            **placed}
         if p.kind != MSG_STATUS:
             STATE["alerts"].insert(0, {
                 "id": len(STATE["alerts"]) + 1, "kind": KIND_NAMES.get(p.kind, "?"), "drone": p.drone_id,
-                "track": p.track_id, "lat": p.lat, "lon": p.lon, "gps": bool(p.flags & FLAG_GPS),
+                "track": p.track_id, "lat": lat, "lon": lon, "gps": bool(p.flags & FLAG_GPS), **placed,
                 "sim": bool(p.flags & FLAG_SIM), "camera_test": camera_test, "dist": p.dist_m, "bearing": p.bearing_deg,
                 "conf": p.conf_pct, "time": now, "ack": False,
                 # decizia operatorului: "review" (de verificat), "confirmed", "closed" (incheiata) sau "dismissed" (alarma falsa);
                 # help = ora la care a notat ca a chemat ajutor (0 = inca nu); kit = drona notata ca trimisa cu trusa
                 "status": "review", "help": 0, "kit": None})
     return p
+
+
+def set_here(lat, lon, acc=None, src="browser"):
+    """Noteaza locul laptopului statiei, pentru camera de test. Se aplica la pachetele urmatoare: alertele deja primite
+    raman cum au venit. Intoarce True daca valorile sunt o pozitie."""
+    global HERE
+    try:
+        lat, lon = float(lat), float(lon)
+        acc = None if acc is None else float(acc)
+    except (TypeError, ValueError):
+        return False
+    if not (math.isfinite(lat) and math.isfinite(lon) and abs(lat) <= 90 and abs(lon) <= 180 and (lat or lon)):
+        return False
+    acc = round(acc) if acc is not None and math.isfinite(acc) and acc >= 0 else None
+    with LOCK:
+        HERE = {"lat": round(lat, 6), "lon": round(lon, 6), "acc": acc, "src": src}
+    return True
+
+
+def clear_here():
+    global HERE
+    with LOCK:
+        HERE = None
+    return True
 
 
 def alert_action(aid, action, drone=0, now=None):
@@ -56,7 +98,8 @@ def alert_action(aid, action, drone=0, now=None):
             a["status"] = "dismissed"
         elif action == "help" and a["status"] in ("review", "confirmed"):    # ruta veche /api/ack: confirma si cheama ajutor
             a.update(status="confirmed", ack=True, help=a["help"] or now)
-        elif action == "kit" and a["status"] == "confirmed" and drone in STATE["drones"]:
+        elif (action == "kit" and a["status"] == "confirmed" and drone in STATE["drones"]
+              and not STATE["drones"][drone]["camera_test"]):                    # o camera de test nu duce trusa
             a["kit"] = {"drone": drone, "time": now}
         elif action == "close" and a["status"] == "confirmed":
             a["status"] = "closed"
@@ -66,6 +109,51 @@ def alert_action(aid, action, drone=0, now=None):
             a.update(status="review", ack=False, help=0, kit=None)
         else:
             return False
+    return True
+
+
+def save_route(coords):
+    """Traseul desenat in pagina: lista de [lon, lat]. Il scrie in DRAWN_PATH si il pune pe harta. True daca s-a salvat."""
+    global ROUTE_DRAWN, ROUTE_REV
+    try:
+        pts = [[round(float(c[0]), 6), round(float(c[1]), 6)] for c in coords]
+    except (TypeError, ValueError, IndexError):
+        return False
+    if not 2 <= len(pts) <= 2000 or not all(
+            math.isfinite(x) and math.isfinite(y) and abs(x) <= 180 and abs(y) <= 90 for x, y in pts):
+        return False
+    k = math.pi / 180
+    closed = math.hypot((pts[-1][0] - pts[0][0]) * k * math.cos(pts[0][1] * k), (pts[-1][1] - pts[0][1]) * k) * 6371000 < 40
+    feats = [{"type": "Feature", "properties": {"role": "route", "name": "Drawn route"},
+              "geometry": {"type": "LineString", "coordinates": pts}},
+             {"type": "Feature", "properties": {"role": "start", "name": "Start / Finish" if closed else "Start"},
+              "geometry": {"type": "Point", "coordinates": pts[0]}}]
+    if not closed:
+        feats.append({"type": "Feature", "properties": {"role": "start", "name": "Finish"},
+                      "geometry": {"type": "Point", "coordinates": pts[-1]}})
+    try:
+        with open(DRAWN_PATH + ".tmp", "w", encoding="utf-8") as f:
+            json.dump({"type": "FeatureCollection", "features": feats}, f)
+        os.replace(DRAWN_PATH + ".tmp", DRAWN_PATH)
+    except OSError as e:
+        print("traseul desenat nu s-a putut salva:", e)
+        return False
+    load_route(DRAWN_PATH)
+    ROUTE_DRAWN = True
+    ROUTE_REV += 1
+    return True
+
+
+def reset_route():
+    """Sterge traseul desenat si revine la fisierul cu care a pornit statia."""
+    global ROUTE_DRAWN, ROUTE_REV
+    try:
+        os.remove(DRAWN_PATH)
+    except OSError:
+        pass
+    load_route(ROUTE_ORIGINAL)
+    ROUTE_DRAWN = False
+    ROUTE_REV += 1
     return True
 
 
@@ -184,6 +272,13 @@ p,.step small,.pip-msg,.notice{text-wrap:pretty}
  color:var(--accent-ink);font-weight:700}
 .btn.sm{min-height:44px;padding:0 18px;font-size:14px}
 .foot{display:flex;align-items:center;justify-content:space-between;gap:8px}
+#draw{grid-area:1/1/2/2;justify-self:center;align-self:start;z-index:2;max-width:100%;flex-wrap:wrap;padding:10px 10px 10px 18px;border-radius:26px;
+ display:flex;align-items:center;gap:14px;box-shadow:0 10px 28px rgba(0,0,0,.34),var(--lg-shine);pointer-events:auto}
+#draw[hidden]{display:none}#draw b{display:block;font-size:15px;font-weight:600}#draw small{display:block;color:var(--text3);font-size:13px;font-variant-numeric:tabular-nums}
+#draw .acts{display:flex;gap:6px}#draw .btn:disabled{opacity:.45}
+body.drawing .maplibregl-canvas{cursor:crosshair}body.embed #draw{display:none}
+#routeacts{flex:none;display:flex;flex-wrap:wrap;gap:0 8px;margin-top:-8px}#routeacts:empty{display:none}
+#here{flex:none;display:grid;gap:8px}#here:empty{display:none}#here .foot{justify-content:flex-start}#here .note{padding:0 6px}
 .steps{display:grid;gap:8px}
 .step{width:100%;min-height:56px;padding:8px 14px;border-radius:16px;background:var(--wash);color:var(--wash-text);display:flex;align-items:center;gap:12px}
 .step .i{width:20px;height:20px}.step>span{min-width:0;display:flex;flex-direction:column}
@@ -369,10 +464,15 @@ body.embed #s-notes{margin-top:var(--emb-n,0px)}
 <header class="shead"><h2 id="h-fleet">Fleet</h2>
 <button class="round collapse" aria-label="Collapse fleet panel" title="Collapse" onclick="panel('fleet',false)"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M15 6l-6 6 6 6"/></svg></button></header>
 <div class="scroll"><div id="dlist"></div>
+<div id="here"></div>
 <ul class="legend" id="legend" aria-label="Map legend"><li><i class="lg"></i>Drone</li><li><i class="lg r"></i>Alert to review</li><li><i class="lg c"></i>Confirmed alert</li></ul>
+<div id="routeacts"></div>
 <details class="radio"><summary>Last Radio Packets</summary><pre id="raw"></pre></details></div>
 </section>
 <div id="stage">
+<div class="glass" id="draw" role="group" aria-label="Draw a new route" hidden><span><b>Draw the Route</b><small id="draw-n" role="status"></small></span>
+<span class="acts"><button class="btn sm" id="draw-undo" onclick="drawUndo()">Undo</button><button class="btn sm" onclick="drawEnd()">Cancel</button>
+<button class="btn sm pri" id="draw-save" onclick="drawSave()">Save Route</button></span></div>
 <div id="s-notes">
 <button class="ctl glass" id="open-fleet" aria-label="Open fleet panel" title="Fleet" onclick="panel('fleet',true)"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M10 12a2 2 0 1 0 4 0a2 2 0 1 0-4 0 M10.6 10.6L7.3 7.3 M13.4 10.6l3.3-3.3 M10.6 13.4l-3.3 3.3 M13.4 13.4l3.3 3.3 M3 5.5a2.5 2.5 0 1 0 5 0a2.5 2.5 0 1 0-5 0 M16 5.5a2.5 2.5 0 1 0 5 0a2.5 2.5 0 1 0-5 0 M3 18.5a2.5 2.5 0 1 0 5 0a2.5 2.5 0 1 0-5 0 M16 18.5a2.5 2.5 0 1 0 5 0a2.5 2.5 0 1 0-5 0"/></svg></button>
 <div class="notice bad" id="n-link" role="status" hidden><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 18v-2 M10 18v-6 M15 18V8 M20 18V4 M3 4l18 17"/></svg>
@@ -417,7 +517,8 @@ const $=id=>document.getElementById(id);
 const PATHS={check:'M5 12.5l4.5 4.5L19 7.5',bell:'M12 4a6 6 0 0 0-6 6v4l-2 3h16l-2-3v-4a6 6 0 0 0-6-6z M10 20h4',
  drone:'M10 12a2 2 0 1 0 4 0a2 2 0 1 0-4 0 M10.6 10.6L7.3 7.3 M13.4 10.6l3.3-3.3 M10.6 13.4l-3.3 3.3 M13.4 13.4l3.3 3.3 M3 5.5a2.5 2.5 0 1 0 5 0a2.5 2.5 0 1 0-5 0 M16 5.5a2.5 2.5 0 1 0 5 0a2.5 2.5 0 1 0-5 0 M3 18.5a2.5 2.5 0 1 0 5 0a2.5 2.5 0 1 0-5 0 M16 18.5a2.5 2.5 0 1 0 5 0a2.5 2.5 0 1 0-5 0',
  chev:'M9 6l6 6-6 6',bang:'M12 6v7 M12 17v.5',x:'M7 7l10 10 M17 7L7 17',batt:'M3 8h15v8H3z M21 11v2',
- phone:'M5 4h4l2 5-2.5 1.5a11 11 0 0 0 5 5L15 13l5 2v4a2 2 0 0 1-2 2A16 16 0 0 1 3 6a2 2 0 0 1 2-2z',kit:'M4 8h16v11H4z M9 8V5h6v3 M12 11v5 M9.5 13.5h5'};
+ phone:'M5 4h4l2 5-2.5 1.5a11 11 0 0 0 5 5L15 13l5 2v4a2 2 0 0 1-2 2A16 16 0 0 1 3 6a2 2 0 0 1 2-2z',kit:'M4 8h16v11H4z M9 8V5h6v3 M12 11v5 M9.5 13.5h5',
+ pin:'M12 21s-6-5.4-6-10.2a6 6 0 0 1 12 0C18 15.6 12 21 12 21z M9.8 10.8a2.2 2.2 0 1 0 4.4 0a2.2 2.2 0 1 0-4.4 0'};
 const ic=n=>'<svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="'+PATHS[n]+'"/></svg>';
 const reduceMq=matchMedia('(prefers-reduced-motion: reduce)');let reduce=reduceMq.matches;reduceMq.addEventListener('change',e=>{reduce=e.matches;});
 let map=null,fx=null,has3d=false,is3d=false,demState='pending',base='osm',routeBounds=null,routeCoords=[],userMoved=false;
@@ -678,7 +779,7 @@ function upsert(key,o,cls,inner,chip,z){
  box.className=c;box.firstChild.innerHTML=inner;box.lastChild.textContent=chip;box.lastChild.hidden=!chip;}
 function drawMarkers(s){if(!map)return;const keep={};
  Object.values(s.drones).forEach(d=>{const L=lost(s,d);keep['d'+d.id]=1;
-  upsert('d'+d.id,d,'drone'+(L?' lost':''),String(d.id),[d.sim?'SIM':'',L?'No signal':''].filter(Boolean).join(' \u00b7 '),2);});
+  upsert('d'+d.id,d,'drone'+(L?' lost':''),String(d.id),[d.camera_test?'Camera':'',d.sim?'SIM':'',L?'No signal':''].filter(Boolean).join(' \u00b7 '),2);});
  s.alerts.forEach(a=>{keep['a'+a.id]=1;
   upsert('a'+a.id,a,'alert '+a.status,ic(a.kind==='X_SIGN'?'x':'bang'),'#'+a.id+(a.sim?' \u00b7 SIM':''),a.status==='review'||a.status==='confirmed'?3:1);});
  Object.keys(markers).forEach(k=>{if(!keep[k]){markers[k].remove();delete markers[k];}});
@@ -708,8 +809,9 @@ function etaParts(m){const sec=Math.max(10,Math.round(m/CFG.kitSpeed/10)*10);ret
 function etaText(m){const p=etaParts(m);return [p[0]?p[0]+' min':'',p[1]?p[1]+' s':''].filter(Boolean).join(' ');}
 function etaHTML(m){const p=etaParts(m);return [p[0]?p[0]+'<span class="u">MIN</span>':'',p[1]?p[1]+'<span class="u">S</span>':''].filter(Boolean).join(' ');}
 // Drona propusa pentru trusa: cea mai apropiata drona activa cu pozitie, de preferat alta decat cea care a semnalat.
+// O camera de test nu e drona: nu duce trusa.
 function kitPick(s,a){if(!hasPos(a))return null;let best=null;
- Object.values(s.drones).forEach(d=>{if(lost(s,d)||!hasPos(d))return;const m=meters(d,a),other=d.id!==a.drone;
+ Object.values(s.drones).forEach(d=>{if(d.camera_test||lost(s,d)||!hasPos(d))return;const m=meters(d,a),other=d.id!==a.drone;
   if(!best||(other&&!best.other)||(other===best.other&&m<best.m))best={d,m,other};});
  return best;}
 function kitState(s,a){const d=s.drones[a.kit.drone];
@@ -784,8 +886,9 @@ function card(s,a){const k='a'+a.id,pos=hasPos(a),st=a.status,sel=selected===k;l
  <div class="tiles"><div class="tile"><b>${a.conf}<span class="u">%</span></b><small>${a.camera_test?'person confidence':'confidence'}</small></div>
  <div class="tile"><b>${a.camera_test?'—':a.dist.toFixed(1)+'<span class="u">M</span>'}</b><small>distance</small></div>
  <div class="tile"><b>${a.camera_test?'—':Math.round(a.bearing)+'°'}</b><small>bearing</small></div>
- <div class="tile"><b>${pos?(a.gps?'GPS':'Manual'):'None'}</b><small${pos?' class="nw"':''}>${pos?a.lat.toFixed(5)+', '+a.lon.toFixed(5):'no position sent'}</small></div></div>
- <p class="note">${pos?(a.gps?"Position is the drone's GPS when it reported, not the runner's confirmed spot.":'Position was typed in on the drone, not measured.')
+ <div class="tile"><b>${pos?(a.here?'Laptop':a.gps?'GPS':'Manual'):'None'}</b><small${pos?' class="nw"':''}>${pos?a.lat.toFixed(5)+', '+a.lon.toFixed(5):'no position sent'}</small></div></div>
+ <p class="note">${pos?(a.here?"Position is the station laptop's location"+(a.acc!=null?' (within '+accText(a.acc)+')':'')+", where the test camera is. It is not the runner's measured spot."
+  :a.gps?"Position is the drone's GPS when it reported, not the runner's confirmed spot.":'Position was typed in on the drone, not measured.')
   :'No position was sent with this alert, so it has no pin on the map.'}</p>${acts}</article>`;}
 function row(s,a){const k='a'+a.id,d=a.status==='dismissed';
  const what=d?'False alarm':[a.help?'Help called':'',a.kit?'Kit drone sent':''].filter(Boolean).join(' \u00b7 ')||'Closed, nothing recorded';
@@ -801,6 +904,69 @@ function droneRow(s,d){const k='d'+d.id,L=lost(s,d),sel=selected===k,low=d.batte
  return `<button class="row ${sel?'sel':''}" data-key="${k}" data-fk="${k}" aria-pressed="${sel}" title="${hasPos(d)?'Show on the map':'No position, not on the map'}" onclick="pick('${k}',true)">
  <span class="num ${L?'off':''}">${d.id}</span><span class="tt"><span class="nm">${d.camera_test?'Camera test':'Drone'} ${d.id}${d.sim?'<span class="tag">SIM</span>':''}</span>
  <span class="meta fl">${what}</span></span>${sel?'<span class="chk">'+ic('check')+'</span>':''}</button>`;}
+// ---------- locul laptopului, pentru camera de test ----------
+// camera_test.py nu trimite pozitie. Pe laptopul statiei (pagina deschisa pe localhost) operatorul poate da statiei locul
+// citit de browser; statia il pune pe camera de test si pe alertele ei urmatoare. E locul laptopului, nu al alergatorului.
+const LOCAL=!embed&&['localhost','127.0.0.1','[::1]'].includes(location.hostname);
+const hereMem={get(){try{return localStorage.getItem('here');}catch(e){return null;}},
+ set(on){try{if(on)localStorage.setItem('here','1');else localStorage.removeItem('here');}catch(e){}}};
+let hereBusy=false,hereErr='',hereAuto=false;
+function accText(m){return m<1000?m+' m':(m/1000).toFixed(1)+' km';}
+function hereDraw(){if(lastState)setHTML($('here'),hereHTML(lastState));}
+function hereSend(body){return fetch('/api/here',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)}).then(r=>r.ok,()=>false);}
+function hereAsk(){if(hereBusy)return;
+ if(!navigator.geolocation){hereErr='This browser cannot read a location.';hereDraw();return;}
+ hereBusy=true;hereErr='';hereDraw();
+ navigator.geolocation.getCurrentPosition(p=>{hereSend({lat:p.coords.latitude,lon:p.coords.longitude,acc:p.coords.accuracy}).then(ok=>{
+   hereBusy=false;if(ok)hereMem.set(true);else hereErr='The station did not take the location. Try again.';hereDraw();tick();});},
+  e=>{hereBusy=false;hereErr=e.code===1?'Location is blocked for this page. Allow it in the browser, then try again.'
+   :'The location could not be read. Check Wi-Fi and Location Services, then try again.';hereDraw();},
+  {enableHighAccuracy:true,timeout:15000,maximumAge:60000});}
+function hereClear(){hereMem.set(false);hereErr='';hereSend({clear:true}).then(tick);}
+// Statia repornita a uitat locul: daca operatorul l-a dat deja si browserul inca are voie, pagina il trimite din nou singura.
+function hereKeep(s){if(!LOCAL)return;if(s.here){hereAuto=false;return;}
+ if(hereAuto||!hereMem.get()||!navigator.permissions)return;hereAuto=true;
+ navigator.permissions.query({name:'geolocation'}).then(p=>{if(p.state==='granted')hereAsk();}).catch(()=>{});}
+function hereHTML(s){const h=s.here,cam=Object.values(s.drones).find(d=>d.camera_test);
+ if(!LOCAL||(!h&&!cam))return '';
+ const err=hereErr?`<p class="note">${hereErr}</p>`:'';
+ if(hereBusy)return `<div class="step off">${ic('pin')}<span><b>Reading Location\u2026</b><small>Allow it if the browser asks</small></span></div>`;
+ if(!h)return `<button class="step" data-fk="here-1" onclick="hereAsk()">${ic('pin')}<span><b>Use This Laptop's Location</b>
+  <small>Puts ${cam?'Camera '+cam.id:'the test camera'} and its new alerts on the map</small></span></button>${err}`;
+ const from=h.src==='typed'?'Typed in when the station started':'From this browser'+(h.acc!=null?', within '+accText(h.acc):'');
+ return `<div class="step done">${ic('check')}<span><b>Camera Placed at This Laptop</b><small>${from} \u00b7 ${h.lat.toFixed(5)}, ${h.lon.toFixed(5)}</small></span></div>
+ <div class="foot"><button class="link" data-fk="here-1" onclick="hereAsk()">${h.src==='typed'?'Use Browser Location':'Update'}</button>
+ <button class="link" data-fk="here-2" onclick="hereClear()">Remove</button></div>${err}`;}
+// ---------- traseu desenat pe harta ----------
+// Doar pe laptopul statiei. Fiecare click pe harta adauga un punct; Save il trimite statiei, care il scrie intr-un fisier
+// separat (route.geojson ramane neatins) si toate paginile deschise se incarca din nou cu el.
+let drawPts=null,drawErr='';
+function drawData(){return {type:'FeatureCollection',features:[
+ {type:'Feature',properties:{},geometry:{type:'LineString',coordinates:drawPts.length>1?drawPts:[]}},
+ ...drawPts.map((c,i)=>({type:'Feature',properties:{first:i===0},geometry:{type:'Point',coordinates:c}}))]};}
+function drawSync(){const n=drawPts.length;map.getSource('draw').setData(drawData());
+ $('draw-n').textContent=drawErr||(n?n+(n===1?' point':' points')+(n>1?' \u00b7 '+lineKm(drawPts):''):'Click the map to add points');
+ $('draw-undo').disabled=!n;$('draw-save').disabled=n<2;}
+function drawClick(e){drawErr='';drawPts.push([+e.lngLat.lng.toFixed(6),+e.lngLat.lat.toFixed(6)]);drawSync();}
+function drawStart(){if(!map||drawPts)return;drawPts=[];drawErr='';
+ if(!map.getSource('draw')){map.addSource('draw',{type:'geojson',data:drawData()});
+  map.addLayer({id:'draw-casing',type:'line',source:'draw',layout:{'line-cap':'round','line-join':'round'},paint:{'line-color':'#0a1a2f','line-width':7.5,'line-opacity':.85}});
+  map.addLayer({id:'draw-line',type:'line',source:'draw',layout:{'line-cap':'round','line-join':'round'},paint:{'line-color':'#a9ccff','line-width':4.5}});
+  map.addLayer({id:'draw-pts',type:'circle',source:'draw',filter:['==',['geometry-type'],'Point'],
+   paint:{'circle-radius':['case',['get','first'],7,5],'circle-color':'#fff','circle-stroke-color':'#0a1a2f','circle-stroke-width':2}});}
+ document.body.classList.add('drawing','fleet-off');fleetTouched=true;map.on('click',drawClick);map.doubleClickZoom.disable();
+ $('draw').hidden=false;drawSync();hereDraw();$('draw-undo').focus();}
+function drawUndo(){drawErr='';drawPts.pop();drawSync();}
+function drawEnd(){if(!drawPts)return;drawPts=null;map.off('click',drawClick);map.doubleClickZoom.enable();
+ map.getSource('draw').setData({type:'FeatureCollection',features:[]});document.body.classList.remove('drawing');$('draw').hidden=true;
+ if(lastState)render(lastState);}
+function routePost(body){return fetch('/api/route',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)}).then(r=>r.ok,()=>false);}
+function drawSave(){$('draw-save').disabled=true;routePost({coords:drawPts}).then(ok=>{
+ if(ok){location.reload();return;}drawErr='The station did not save the route. Try again.';drawSync();});}
+function routeReset(){routePost({reset:true}).then(ok=>{if(ok)location.reload();});}
+function routeActs(s){if(!LOCAL||drawPts)return '';
+ return '<button class="link" data-fk="route-1" onclick="drawStart()">Draw New Route</button>'
+  +(s.drawn?'<button class="link" data-fk="route-2" onclick="routeReset()">Use the Original Route</button>':'');}
 function render(s){
  const dr=Object.values(s.drones).sort((a,b)=>a.id-b.id),live=dr.filter(d=>!lost(s,d)).length,rev=s.alerts.filter(a=>a.status==='review').length;
  $('st-al').innerHTML=rev+'<span class="u">'+(rev===1?'ALERT':'ALERTS')+'</span>';
@@ -821,6 +987,7 @@ function render(s){
  setHTML($('alist'),h);
  setHTML($('dlist'),dr.length?'<div class="group">'+dr.map(d=>droneRow(s,d)).join('')+'</div>'
   :'<div class="empty soft"><h3>Waiting for the First Drone</h3><p>Drones appear here as soon as the station hears from them.</p></div>');
+ setHTML($('here'),hereHTML(s));setHTML($('routeacts'),routeActs(s));
  $('raw').textContent=s.raw.join('\\n')||'No packets yet.';}
 // Selectie: click pe marker evidentiaza cardul (si deschide panoul lui); click pe card evidentiaza markerul si (doar atunci) duce harta la el.
 function pick(key,fromCard){selected=selected===key?null:key;
@@ -843,9 +1010,16 @@ if(vimg){vimg.addEventListener('error',()=>{vidDown=true;vidShow();});vimg.addEv
 async function post(u){try{await fetch(u,{method:'POST'});}catch(e){}tick();}
 function ack(id){return post('/api/ack?id='+id);}                     // "Mark Help Called": ruta veche a statiei
 function act(id,action,drone){return post('/api/alert?id='+id+'&action='+action+(drone===undefined?'':'&drone='+drone));}
+// Statia repornita poate avea alt video sau alt traseu: pagina (si harta din aplicatia de tableta) se incarca din nou.
+let boot,vidWas;
 async function tick(){let s;try{s=await (await fetch('/api/state')).json();}catch(e){linkState(false);return;}
+ const bk=s.boot+':'+s.route;if(boot===undefined)boot=bk;else if(bk!==boot&&!drawPts){location.reload();return;}
+ // cu video prin statie: cand sursa nu raspunde, mesajul acopera ultimul cadru ramas; cand revine, fluxul se reia
+ if(vimg&&s.video===false&&!vidDown){vidDown=true;vidShow();}
+ if(vimg&&s.video===true&&vidDown&&!vidWas){vimg.src=VSRC;}
+ vidWas=s.video;
  linkState(true);lastState=s;render(s);       // panoul nu depinde de harta
- toastSync(s);
+ toastSync(s);hereKeep(s);
  try{if(map&&map.loaded())drawMarkers(s);}catch(e){console.warn('map:',e);}
  if(vimg&&vidDown&&++vidTry%5===0)vimg.src=VSRC;          // fluxul video a cazut: mai incearca din 5 in 5 secunde
  if(s.alerts.length>lastAlert){if(lastAlert||s.alerts.length){beep();const a=s.alerts[0];$('say').textContent='New alert: '+(NAMES[a.kind]||'Alert')+' '+a.id+', to review.';}
@@ -921,13 +1095,34 @@ def video_html():
         return ('<div class="pip none" id="video"><div class="pip-msg"><b>No Video Feed</b>'
                 '<span>Start the station with <code>--video</code> to watch the drone camera here.</span></div></div>')
     return ('<figure class="pip" id="video">'
-            f'<img id="vimg" src="{html.escape(VIDEO_URL, quote=True)}" alt="Live video from the drone camera">'
+            f'<img id="vimg" src="{html.escape("/video" if VIDEO_RELAY else VIDEO_URL, quote=True)}" '
+            'alt="Live video from the drone camera">'
             '<figcaption class="chip">DRONE CAMERA</figcaption>'
             '<div class="pip-msg" id="vmsg" hidden><b>Video Feed Not Reachable</b>'
-            '<span>Check the address given to <code>--video</code>. Trying again every 5 seconds.</span></div>'
+            + ('<span>The camera is off or its program stopped. The picture comes back by itself.</span></div>'
+               if VIDEO_RELAY else
+               '<span>Check the address given to <code>--video</code>. Trying again every 5 seconds.</span></div>') +
             '<button class="ctl glass" id="vsize" aria-label="Enlarge the video" aria-pressed="false" title="Resize" '
             'onclick="vidSize()"><svg class="i" viewBox="0 0 24 24" aria-hidden="true">'
             '<path d="M14 5h5v5 M19 5l-6 6 M10 19H5v-5 M5 19l6-6"/></svg></button></figure>')
+
+
+_video = [0.0, None]
+
+
+def video_up():
+    """Cu --relay-video: raspunde sursa de imagine? (None fara releu.) Pagina ascunde atunci ultimul cadru ramas pe ecran."""
+    if not (VIDEO_RELAY and VIDEO_URL):
+        return None
+    if time.time() - _video[0] > 2:
+        u = urlparse(VIDEO_URL)
+        try:
+            socket.create_connection((u.hostname, u.port or 80), timeout=0.3).close()
+            _video[1] = True
+        except (OSError, TypeError):
+            _video[1] = False
+        _video[0] = time.time()
+    return _video[1]
 
 
 def load_route(path):
@@ -955,6 +1150,28 @@ class Handler(BaseHTTPRequestHandler):
         self.end_headers()
         self.wfile.write(body)
 
+    def relay_video(self):
+        """Trece mai departe fluxul MJPEG de la --video. Tableta are atunci nevoie doar de portul statiei, iar sursa
+        poate asculta numai pe laptop (127.0.0.1)."""
+        try:
+            up = urllib.request.urlopen(VIDEO_URL, timeout=5)
+        except (OSError, ValueError):
+            self._send(502, b"video source not reachable", "text/plain")
+            return
+        with up:
+            self.send_response(200)
+            self.send_header("Content-Type", up.headers.get("Content-Type") or "multipart/x-mixed-replace; boundary=frame")
+            self.send_header("Cache-Control", "no-store")
+            self.end_headers()
+            try:
+                while True:
+                    chunk = up.read1(65536)
+                    if not chunk:
+                        break
+                    self.wfile.write(chunk)
+            except OSError:                  # pagina s-a inchis sau sursa s-a oprit
+                pass
+
     def do_GET(self):
         path = urlparse(self.path).path
         if path == "/":
@@ -972,8 +1189,11 @@ class Handler(BaseHTTPRequestHandler):
                 self._send(404, b"not found", "text/plain")
         elif path == "/api/state":
             with LOCK:
-                body = json.dumps({**STATE, "now": time.time()}).encode()
+                body = json.dumps({**STATE, "here": HERE, "boot": BOOT, "route": ROUTE_REV, "drawn": ROUTE_DRAWN,
+                                   "video": video_up(), "now": time.time()}).encode()
             self._send(200, body, "application/json")
+        elif path == "/video" and VIDEO_RELAY and VIDEO_URL:
+            self.relay_video()
         else:
             self._send(404, b"not found", "text/plain")
 
@@ -992,25 +1212,56 @@ class Handler(BaseHTTPRequestHandler):
         elif u.path == "/api/alert":         # confirm | dismiss | kit (cu drone=ID) | close | undo
             ok = alert_action(num("id"), q.get("action", [""])[0], num("drone"))
             self._send(200 if ok else 409, json.dumps({"ok": ok}).encode(), "application/json")
+        elif u.path in ("/api/here", "/api/route"):
+            # /api/here: locul laptopului, {"lat", "lon", "acc"} sau {"clear": true}
+            # /api/route: traseul desenat in pagina, {"coords": [[lon, lat], ...]} sau {"reset": true}
+            # Doar de pe laptopul statiei si doar ca JSON, ca alt aparat sau o pagina straina din acelasi browser
+            # sa nu le poata schimba.
+            local = self.client_address[0] in ("127.0.0.1", "::1", "::ffff:127.0.0.1")
+            if not local or not (self.headers.get("Content-Type") or "").startswith("application/json"):
+                self._send(403, b'{"ok": false}', "application/json")
+                return
+            try:
+                n = int(self.headers.get("Content-Length") or 0)
+                body = json.loads(self.rfile.read(n)) if 0 < n <= 200000 else {}
+            except ValueError:
+                body = {}
+            if not isinstance(body, dict):
+                body = {}
+            if u.path == "/api/route":
+                ok = reset_route() if body.get("reset") is True else save_route(body.get("coords") or [])
+            else:
+                ok = clear_here() if body.get("clear") is True else set_here(body.get("lat"), body.get("lon"), body.get("acc"))
+            self._send(200 if ok else 400, json.dumps({"ok": ok}).encode(), "application/json")
         else:
             self._send(404, b"not found", "text/plain")
 
 
 def main():
-    global VIDEO_URL, DEM_TILES
+    global VIDEO_URL, VIDEO_RELAY, DEM_TILES, ROUTE_ORIGINAL, ROUTE_DRAWN
     ap = argparse.ArgumentParser()
     ap.add_argument("--video", default="", help="adresa fluxului de pe drona, ex. http://192.168.1.50:8080/stream")
+    ap.add_argument("--relay-video", action="store_true",
+                    help="statia trece ea imaginea mai departe (pagina cere /video): tableta are nevoie doar de portul statiei")
     ap.add_argument("--udp-port", type=int, default=C.BASE_UDP_PORT)
     ap.add_argument("--http-port", type=int, default=C.BASE_HTTP_PORT)
     ap.add_argument("--serial", default="", help="port serial al receptorului radio, ex. COM5")
     ap.add_argument("--baud", type=int, default=9600)
-    ap.add_argument("--route", default=os.path.join(os.path.dirname(os.path.abspath(__file__)), C.ROUTE_FILE),
-                    help="traseul cursei, GeoJSON cu coordonate [lon, lat]")
+    ap.add_argument("--route", default="",
+                    help="traseul cursei, GeoJSON cu coordonate [lon, lat]; implicit cel desenat in pagina, daca exista, "
+                         "altfel " + C.ROUTE_FILE)
     ap.add_argument("--dem-url", default="", help="alta sursa de relief (tigle raster-dem); implicit cea din config.py")
+    ap.add_argument("--here", default="", metavar="LAT,LON",
+                    help="locul laptopului, pentru camera de test (altfel se poate lua din browser, din pagina statiei)")
     args = ap.parse_args()
+    if args.here and not set_here(*(args.here.split(",") + [None, None])[:2], src="typed"):
+        ap.error("--here asteapta LAT,LON, de exemplu --here 46.7712,23.6236")
     VIDEO_URL = args.video
+    VIDEO_RELAY = args.relay_video
     DEM_TILES = args.dem_url
-    load_route(args.route)
+    ROUTE_ORIGINAL = args.route or os.path.join(os.path.dirname(os.path.abspath(__file__)), C.ROUTE_FILE)
+    ROUTE_DRAWN = not args.route and os.path.exists(DRAWN_PATH)
+    load_route(DRAWN_PATH if ROUTE_DRAWN else ROUTE_ORIGINAL)
     threading.Thread(target=udp_listener, args=(args.udp_port,), daemon=True).start()
     if args.serial:
         threading.Thread(target=serial_listener, args=(args.serial, args.baud), daemon=True).start()
