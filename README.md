@@ -69,11 +69,8 @@ oprește pe toate. Scrie adresa pentru laptop (`http://localhost:8000`) și pe c
   Imaginea o vede deci oricine ajunge la stație în aceeași rețea.
 - La prima pornire macOS întreabă de accesul la cameră pentru programul din care ați pornit (Terminal,
   VS Code…). `demo.py` așteaptă răspunsul până la 10 minute; stația merge între timp.
-- **Locul camerei pe hartă.** Camera de test nu trimite poziție. În pagina deschisă pe laptop
-  (`http://localhost:8000`), în **Fleet**, **Use This Laptop's Location** cere browserului locul laptopului și
-  îl dă stației (`POST /api/here`, primit doar de pe laptop). Alertele noi primesc
-  poziții simulate în apropiere. Alertele existente își păstrează coordonatele. Opțiunea `--here LAT,LON`
-  permite introducerea manuală a locului camerei.
+- **Fleet** afișează dronele. Camera laptopului trimite alerte separat. Opțiunea de pornire
+  `--here LAT,LON` permite introducerea manuală a punctului de referință pentru alertele camerei.
 - **Send Drone** propune o dronă activă și disponibilă. Dronele simulate urmează traseul activ;
   pentru un demo într-o sală, puneți-le lângă voi cu `--fleet LAT,LON` și dați stației un traseu din zonă.
 

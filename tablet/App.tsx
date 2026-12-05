@@ -225,7 +225,8 @@ function Station() {
   const stageL = fleetOpen ? L + fleetW + GAP : L;
   const stageR = alertsShown ? R + alertsW + GAP : R;
   const sheetTop = Math.round(H * 0.44);
-  const sheetGap = bottom + TAB_H + 10; // panoul de jos se opreste deasupra barei de file
+  const tabBottom = W <= 600 ? bottom + 64 : bottom;
+  const sheetGap = tabBottom + TAB_H + 10; // panoul de jos se opreste deasupra barei de file
   const sheetW = W - ins.left - ins.right - 16;
   const showSheet = !wide && tab !== 'map';
 
@@ -234,7 +235,7 @@ function Station() {
     ? { t: top, r: stageR, b: bottom, l: stageL, pad: 0, notes: fleetOpen ? 0 : CTL + GAP }
     : showSheet
       ? { t: top, r: R, b: H - sheetTop + GAP, l: L, pad: Math.max(0, H - sheetTop + GAP - 42), notes: 0 }
-      : { t: top, r: R, b: bottom + TAB_H + GAP, l: L, pad: 0, notes: 0 };
+      : { t: top, r: R, b: tabBottom + TAB_H + GAP, l: L, pad: 0, notes: 0 };
   useEffect(() => {
     if (!webReady) return;
     js('station.insets(' + [emb.t, emb.r, emb.b, emb.l, emb.pad, emb.notes].map(Math.round).join(',') + ')');
@@ -364,7 +365,7 @@ function Station() {
         <View style={[StyleSheet.absoluteFill, st.over]}>
           {wide ? (
             <>
-              {fleetOpen ? <Sheet style={{ left: L, top, width: fleetW, maxHeight: H - top - bottom }}>{fleet}</Sheet> : null}
+              {fleetOpen ? <Sheet style={{ left: L, top, width: fleetW, maxHeight: H - top - bottom - 78 }}>{fleet}</Sheet> : null}
               {alertsShown ? <Sheet style={{ right: R, top, width: alertsW, maxHeight: H - top - bottom }}>{alerts}</Sheet> : null}
             </>
           ) : showSheet ? (
@@ -423,7 +424,7 @@ function Station() {
           </View>
 
           {wide ? null : (
-            <View style={[st.tabsWrap, { bottom }]}>
+            <View style={[st.tabsWrap, { bottom: tabBottom }]}>
               <TabBar tab={tab} onTab={setTab} review={review} width={W - ins.left - ins.right} />
             </View>
           )}

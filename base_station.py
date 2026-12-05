@@ -23,6 +23,7 @@ VIDEO_URL = ""
 VIDEO_RELAY = False                  # --relay-video: pagina ia imaginea de la statie (/video), nu direct de la sursa
 DEM_TILES = ""                       # --dem-url: alta sursa de relief (sau una gresita, pentru testul de fallback)
 ROUTE_BYTES = None
+ROUTE_LEGEND = ""
 ROUTE_CENTER = [23.59, 46.77]        # [lon, lat]; inlocuit cu centrul traseului la incarcare
 # Traseul desenat in pagina se salveaza separat (fisierul nu intra in git) si nu atinge route.geojson. La pornire statia
 # il foloseste pe el, daca exista si nu s-a dat --route; "Use the Original Route" din pagina il sterge.
@@ -275,7 +276,7 @@ code{font:12px var(--mono);color:var(--text3)}
 #ui{position:fixed;inset:0;display:flex;gap:16px;padding:16px;pointer-events:none}
 .sheet{position:relative;pointer-events:auto;min-height:0;display:flex;flex-direction:column;gap:14px;padding:16px;
  border-radius:28px;box-shadow:0 20px 56px rgba(0,0,0,.42),0 2px 6px rgba(0,0,0,.25),var(--lg-shine);container-type:inline-size}
-#fleet{flex:0 0 clamp(248px,22vw,300px);align-self:flex-start;max-height:100%}
+#fleet{flex:0 0 clamp(248px,22vw,300px);align-self:flex-start;max-height:calc(100% - 78px)}
 #alerts{flex:0 0 392px;align-self:flex-start;max-height:100%}
 .shead{flex:none;display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:center;gap:14px 12px}
 .shead h2{margin-left:4px;font-size:22px;font-weight:700;letter-spacing:-.01em}
@@ -319,7 +320,6 @@ p,.step small,.pip-msg,.notice{text-wrap:pretty}
 #draw .acts{display:flex;gap:6px}#draw .btn:disabled{opacity:.45}
 body.drawing .maplibregl-canvas{cursor:crosshair}body.embed #draw{display:none}
 #routeacts{flex:none;display:flex;flex-wrap:wrap;gap:0 8px;margin-top:-8px}#routeacts:empty{display:none}
-#here{flex:none;display:grid;gap:8px}#here:empty{display:none}#here .foot{justify-content:flex-start}#here .note{padding:0 6px}
 .dispatch{display:grid;gap:4px}.dispatch .btn:disabled{opacity:.5}
 .step{width:100%;min-height:56px;padding:8px 14px;border-radius:16px;background:var(--wash);color:var(--wash-text);display:flex;align-items:center;gap:12px}
 .step .i{width:20px;height:20px}.step>span{min-width:0;display:flex;flex-direction:column}
@@ -361,7 +361,7 @@ pre{margin:4px 0 2px;padding:8px 10px;border-radius:12px;background:var(--card);
 #s-notes>*,#s-right>*,#s-foot>*,#mapctl>*,#video{pointer-events:auto}#s-right>#mapctl{pointer-events:none}
 #s-notes{grid-area:1/1/2/2;align-items:flex-start;min-width:0}
 #s-right{grid-area:1/2/3/3;align-items:center}#mapctl{align-items:center}
-#s-foot{grid-area:3/1/4/2;align-self:end;justify-self:start;align-items:flex-start;gap:8px;max-width:calc(100% - var(--pip) + 48px)}
+#s-foot{position:fixed;z-index:6;left:max(12px,env(safe-area-inset-left));bottom:max(12px,env(safe-area-inset-bottom));align-items:flex-start;gap:6px;max-width:min(360px,calc(100vw - 24px))}
 #video{grid-area:3/1/4/3;align-self:end;justify-self:end}
 .ctl{position:relative;width:48px;height:48px;flex:none;border-radius:50%;display:flex;align-items:center;justify-content:center}
 .ctl .i{width:20px;height:20px}.ctl:disabled{color:#8a8a92}
@@ -431,7 +431,6 @@ pre{margin:4px 0 2px;padding:8px 10px;border-radius:12px;background:var(--card);
  color:rgba(255,255,255,.8);font-size:12px;font-weight:600;transition:color .25s var(--ease),transform .18s var(--ease)}
 #tabs button .i{width:22px;height:22px}#tabs button.on{color:#fff}
 #tabs .badge{top:4px;right:20px}
-@container stage (max-width:520px){#s-foot{grid-area:2/1/3/2;max-width:100%}}
 @container (min-width:560px){
  .stats{grid-column:2;grid-row:1;padding:0;border:0}
  .tiles{grid-template-columns:repeat(4,minmax(0,1fr))}
@@ -492,6 +491,7 @@ body.embed #fleet,body.embed #alerts,body.embed #tabs,body.embed #open-fleet,bod
 body.embed #stage{position:fixed!important;left:var(--emb-l,12px)!important;right:var(--emb-r,12px)!important;top:var(--emb-t,12px)!important;bottom:var(--emb-b,12px)!important}
 /* coloana butoanelor hartii ramane rezervata (butoanele aplicatiei stau peste ea); notele coboara sub butonul "Fleet" al aplicatiei */
 body.embed #s-right{min-width:48px}
+@media (max-width:600px){#tabs{bottom:76px}.scroll{padding-bottom:176px}body[data-tab=map] #stage{bottom:156px}}
 body.embed #s-notes{margin-top:var(--emb-n,0px)}
 </style></head><body class="__BODY_CLASS__">
 <h1 class="vh">Runner Safety Base Station</h1>
@@ -502,8 +502,7 @@ body.embed #s-notes{margin-top:var(--emb-n,0px)}
 <header class="shead"><h2 id="h-fleet">Fleet</h2>
 <button class="round collapse" aria-label="Collapse fleet panel" title="Collapse" onclick="panel('fleet',false)"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M15 6l-6 6 6 6"/></svg></button></header>
 <div class="scroll"><div id="dlist"></div>
-<div id="here"></div>
-<ul class="legend" id="legend" aria-label="Map legend"><li><i class="lg"></i>Drone</li></ul>
+<ul class="legend" id="legend" aria-label="Map legend">__ROUTE_LEGEND__</ul>
 <div id="routeacts"></div>
 <details class="radio"><summary>Last Radio Packets</summary><pre id="raw"></pre></details></div>
 </section>
@@ -531,7 +530,6 @@ body.embed #s-notes{margin-top:var(--emb-n,0px)}
 <button role="menuitemradio" aria-checked="false" data-base="osm" onclick="setBase('osm');baseMenu(false)">Map<svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg></button></div></div>
 <button class="ctl glass" id="bfit" aria-label="Show the whole route" title="Show the whole route" onclick="fitRoute()" disabled><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 9V5h4 M16 5h4v4 M20 15v4h-4 M8 19H4v-4"/></svg></button>
 </div></div>
-<div id="s-foot"></div>
 __VIDEO__
 </div>
 <section class="sheet" id="alerts" aria-labelledby="h-alerts">
@@ -543,6 +541,7 @@ __VIDEO__
 <div class="scroll" id="alist"></div>
 </section>
 </main>
+<div id="s-foot"></div>
 <nav id="tabs" aria-label="Panels">
 <button data-tab="alerts" onclick="setTab('alerts')"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4a6 6 0 0 0-6 6v4l-2 3h16l-2-3v-4a6 6 0 0 0-6-6z M10 20h4"/></svg>Alerts<b class="badge" id="tb" hidden></b></button>
 <button data-tab="fleet" onclick="setTab('fleet')"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M10 12a2 2 0 1 0 4 0a2 2 0 1 0-4 0 M10.6 10.6L7.3 7.3 M13.4 10.6l3.3-3.3 M10.6 13.4l-3.3 3.3 M13.4 13.4l3.3 3.3 M3 5.5a2.5 2.5 0 1 0 5 0a2.5 2.5 0 1 0-5 0 M16 5.5a2.5 2.5 0 1 0 5 0a2.5 2.5 0 1 0-5 0 M3 18.5a2.5 2.5 0 1 0 5 0a2.5 2.5 0 1 0-5 0 M16 18.5a2.5 2.5 0 1 0 5 0a2.5 2.5 0 1 0-5 0"/></svg>Fleet</button>
@@ -776,11 +775,6 @@ function label(lonlat,cls,text){const el=document.createElement('div');
 function lineKm(c){let m=0;for(let i=1;i<c.length;i++){const a=c[i-1],b=c[i],k=Math.PI/180,
   x=(b[0]-a[0])*k*Math.cos((a[1]+b[1])/2*k),y=(b[1]-a[1])*k;m+=Math.hypot(x,y)*6371000;}
  return (m/1000).toFixed(1)+' km';}
-function legend(cls,text){const li=document.createElement('li');
- // sectorul fara voluntari: aceeasi linie intrerupta ca pe harta (inchisa la culoare, pe margine deschisa)
- li.innerHTML=(cls==='sector'?'<svg class="lg" viewBox="0 0 22 7" aria-hidden="true"><rect width="22" height="7" rx="3.5" fill="#fffaf0"/><path d="M2.5 3.5h4 M9 3.5h4 M15.5 3.5h4" stroke="#1f2421" stroke-width="3"/></svg>'
-  :'<i class="lg '+cls+'"></i>')+'<span></span>';
- li.lastChild.textContent=text;$('legend').appendChild(li);}
 async function loadRoute(){let g;
  try{const r=await fetch(CFG.route);if(!r.ok)throw 0;g=await r.json();}
  catch(e){return;}
@@ -794,10 +788,10 @@ async function loadRoute(){let g;
  map.addLayer({id:'sector-casing',type:'line',source:'route',filter:isSector,layout:round,paint:{'line-color':'#fffaf0','line-width':7.5}},'a-top');
  map.addLayer({id:'sector-line',type:'line',source:'route',filter:isSector,paint:{'line-color':'#1f2421','line-width':4.5,'line-dasharray':[1.4,1.1]}},'a-top');
  if(main){const b=new maplibregl.LngLatBounds();main.geometry.coordinates.forEach(c=>b.extend(c));routeBounds=b;routeCoords=main.geometry.coordinates;
-  legend('route',((main.properties||{}).name||'Race route')+' \u00b7 '+lineKm(routeCoords));$('bfit').disabled=false;}
+  $('bfit').disabled=false;}
  g.features.forEach(f=>{const p=f.properties||{},c=f.geometry.coordinates;
   if(f.geometry.type==='Point')label(c,p.role==='access'?'access':'',p.name||'');
-  else if(p.role==='no_volunteers'){const n=p.name||'No-volunteer sector';label(c[Math.floor(c.length/2)],'sector',n);legend('sector',n+' \u00b7 '+lineKm(c));}});
+  else if(p.role==='no_volunteers'){const n=p.name||'No-volunteer sector';label(c[Math.floor(c.length/2)],'sector',n);}});
  if(fx&&fx.trees)fx.trees.refresh();if(main&&!userMoved)fitRoute(0);}
 
 // ---------- drone si alerte pe harta ----------
@@ -913,39 +907,7 @@ function droneRow(s,d){const k='d'+d.id,L=lost(s,d),sel=selected===k,low=d.batte
  return `<button class="row ${sel?'sel':''}" data-key="${k}" data-fk="${k}" aria-pressed="${sel}" title="${hasPos(d)?'Show on the map':'No position, not on the map'}" onclick="pick('${k}',true)">
  <span class="num ${L?'off':''}">${d.id}</span><span class="tt"><span class="nm">Drone ${d.id}</span>
  <span class="meta fl">${what}</span></span>${sel?'<span class="chk">'+ic('check')+'</span>':''}</button>`;}
-// ---------- locul laptopului, pentru camera de test ----------
-// camera_test.py nu trimite pozitie. Pe laptopul statiei (pagina deschisa pe localhost) operatorul poate da statiei locul
-// citit de browser; statia il pune pe camera de test si pe alertele ei urmatoare. E locul laptopului, nu al alergatorului.
 const LOCAL=!embed&&['localhost','127.0.0.1','[::1]'].includes(location.hostname);
-const hereMem={get(){try{return localStorage.getItem('here');}catch(e){return null;}},
- set(on){try{if(on)localStorage.setItem('here','1');else localStorage.removeItem('here');}catch(e){}}};
-let hereBusy=false,hereErr='',hereAuto=false;
-function accText(m){return m<1000?m+' m':(m/1000).toFixed(1)+' km';}
-function hereDraw(){if(lastState)setHTML($('here'),hereHTML(lastState));}
-function hereSend(body){return fetch('/api/here',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)}).then(r=>r.ok,()=>false);}
-function hereAsk(){if(hereBusy)return;
- if(!navigator.geolocation){hereErr='This browser cannot read a location.';hereDraw();return;}
- hereBusy=true;hereErr='';hereDraw();
- navigator.geolocation.getCurrentPosition(p=>{hereSend({lat:p.coords.latitude,lon:p.coords.longitude,acc:p.coords.accuracy}).then(ok=>{
-   hereBusy=false;if(ok)hereMem.set(true);else hereErr='The station did not take the location. Try again.';hereDraw();tick();});},
-  e=>{hereBusy=false;hereErr=e.code===1?'Location is blocked for this page. Allow it in the browser, then try again.'
-   :'The location could not be read. Check Wi-Fi and Location Services, then try again.';hereDraw();},
-  {enableHighAccuracy:true,timeout:15000,maximumAge:60000});}
-function hereClear(){hereMem.set(false);hereErr='';hereSend({clear:true}).then(tick);}
-// Statia repornita a uitat locul: daca operatorul l-a dat deja si browserul inca are voie, pagina il trimite din nou singura.
-function hereKeep(s){if(!LOCAL)return;if(s.here){hereAuto=false;return;}
- if(hereAuto||!hereMem.get()||!navigator.permissions)return;hereAuto=true;
- navigator.permissions.query({name:'geolocation'}).then(p=>{if(p.state==='granted')hereAsk();}).catch(()=>{});}
-function hereHTML(s){const h=s.here,cam=Object.values(s.drones).find(d=>d.camera_test);
- if(!LOCAL||(!h&&!cam))return '';
- const err=hereErr?`<p class="note">${hereErr}</p>`:'';
- if(hereBusy)return `<div class="step off">${ic('pin')}<span><b>Reading Location\u2026</b><small>Allow it if the browser asks</small></span></div>`;
- if(!h)return `<button class="step" data-fk="here-1" onclick="hereAsk()">${ic('pin')}<span><b>Use This Laptop's Location</b>
-  <small>Places ${cam?'Drone '+cam.id:'the drone'} here for new simulated alerts</small></span></button>${err}`;
- const from=h.src==='typed'?'Typed in when the station started':'From this browser'+(h.acc!=null?', within '+accText(h.acc):'');
- return `<div class="step done">${ic('check')}<span><b>Camera Placed at This Laptop</b><small>${from} \u00b7 ${h.lat.toFixed(5)}, ${h.lon.toFixed(5)}</small></span></div>
- <div class="foot"><button class="link" data-fk="here-1" onclick="hereAsk()">${h.src==='typed'?'Use Browser Location':'Update'}</button>
- <button class="link" data-fk="here-2" onclick="hereClear()">Remove</button></div>${err}`;}
 // ---------- traseu desenat pe harta ----------
 // Doar pe laptopul statiei. Fiecare click pe harta adauga un punct; Save il trimite statiei, care il scrie intr-un fisier
 // separat (route.geojson ramane neatins) si toate paginile deschise se incarca din nou cu el.
@@ -964,7 +926,7 @@ function drawStart(){if(!map||drawPts)return;drawPts=[];drawErr='';
   map.addLayer({id:'draw-pts',type:'circle',source:'draw',filter:['==',['geometry-type'],'Point'],
    paint:{'circle-radius':['case',['get','first'],7,5],'circle-color':'#fff','circle-stroke-color':'#0a1a2f','circle-stroke-width':2}});}
  document.body.classList.add('drawing','fleet-off');fleetTouched=true;map.on('click',drawClick);map.doubleClickZoom.disable();
- $('draw').hidden=false;drawSync();hereDraw();$('draw-undo').focus();}
+ $('draw').hidden=false;drawSync();$('draw-undo').focus();}
 function drawUndo(){drawErr='';drawPts.pop();drawSync();}
 function drawEnd(){if(!drawPts)return;drawPts=null;map.off('click',drawClick);map.doubleClickZoom.enable();
  map.getSource('draw').setData({type:'FeatureCollection',features:[]});document.body.classList.remove('drawing');$('draw').hidden=true;
@@ -979,7 +941,7 @@ function routeActs(s){if(!LOCAL||drawPts)return '';
 let historyOpen=false;
 function toggleHistory(){historyOpen=!historyOpen;if(lastState)render(lastState);}
 function render(s){
- const dr=Object.values(s.drones).sort((a,b)=>a.id-b.id),live=dr.filter(d=>!lost(s,d)).length,rev=s.alerts.filter(a=>a.status==='review').length;
+ const dr=Object.values(s.drones).filter(d=>!d.camera_test).sort((a,b)=>a.id-b.id),live=dr.filter(d=>!lost(s,d)).length,rev=s.alerts.filter(a=>a.status==='review').length;
  $('st-al').innerHTML=rev+'<span class="u">'+(rev===1?'ALERT':'ALERTS')+'</span>';
  $('st-dr').innerHTML=live+'/'+dr.length+'<span class="u">DRONES</span>';$('st-up').textContent=hms(s.now);
  ['ab','tb'].forEach(id=>{$(id).textContent=rev;$(id).hidden=!rev;});
@@ -1001,7 +963,7 @@ function render(s){
  setHTML($('alist'),h);
  setHTML($('dlist'),dr.length?'<div class="group">'+dr.map(d=>droneRow(s,d)).join('')+'</div>'
   :'<div class="empty soft"><h3>Waiting for the First Drone</h3><p>Drones appear here as soon as the station hears from them.</p></div>');
- setHTML($('here'),hereHTML(s));setHTML($('routeacts'),routeActs(s));
+ setHTML($('routeacts'),routeActs(s));
  $('raw').textContent=s.raw.join('\\n')||'No packets yet.';}
 // Selectie: click pe marker evidentiaza cardul (si deschide panoul lui); click pe card evidentiaza markerul si (doar atunci) duce harta la el.
 function pick(key,fromCard){selected=selected===key?null:key;
@@ -1032,7 +994,7 @@ async function tick(){let s;try{s=await (await fetch('/api/state')).json();}catc
  if(vimg&&s.video===true&&vidDown&&!vidWas){vimg.src=VSRC;}
  vidWas=s.video;
  linkState(true);lastState=s;render(s);       // panoul nu depinde de harta
- toastSync(s);hereKeep(s);
+ toastSync(s);
  try{if(map&&map.loaded())drawMarkers(s);}catch(e){console.warn('map:',e);}
  if(vimg&&vidDown&&++vidTry%5===0)vimg.src=VSRC;          // fluxul video a cazut: mai incearca din 5 in 5 secunde
  if(s.alerts.length>lastAlert){if(lastAlert||s.alerts.length){beep();const a=s.alerts[0];$('say').textContent='New alert: '+title(a)+', '+droneLabel(a)+', to review.';}
@@ -1137,12 +1099,19 @@ def video_up():
 
 def load_route(path):
     """Citeste traseul (GeoJSON, coordonate [lon, lat]) si centrul lui; fara fisier, harta porneste fara traseu."""
-    global ROUTE_BYTES, ROUTE_CENTER
+    global ROUTE_BYTES, ROUTE_CENTER, ROUTE_LEGEND
+    ROUTE_LEGEND = ""
     try:
         with open(path, "rb") as f:
             ROUTE_BYTES = f.read()
-        pts = [c for ft in json.loads(ROUTE_BYTES)["features"] if ft["geometry"]["type"] == "LineString"
-               for c in ft["geometry"]["coordinates"]]
+        lines = [f for f in json.loads(ROUTE_BYTES)["features"] if f["geometry"]["type"] == "LineString"]
+        pts = [point for line in lines for point in line["geometry"]["coordinates"]]
+        main = next((f for f in lines if (f.get("properties") or {}).get("role") == "route"), None)
+        if lines:
+            coords = (main or lines[0])["geometry"]["coordinates"]
+            km = sum(6371 * math.hypot(math.radians(b[0]-a[0]) * math.cos(math.radians((a[1]+b[1])/2)),
+                                      math.radians(b[1]-a[1])) for a, b in zip(coords, coords[1:]))
+            ROUTE_LEGEND = f'<li><i class="lg route"></i><span>Route ({km:.1f} km)</span></li>'
         ROUTE_CENTER = [sum(p[0] for p in pts) / len(pts), sum(p[1] for p in pts) / len(pts)]
     except (OSError, ValueError, KeyError, ZeroDivisionError) as e:
         ROUTE_BYTES = None
@@ -1187,6 +1156,7 @@ class Handler(BaseHTTPRequestHandler):
         if path == "/":
             page = (PAGE.replace("__VIDEO__", video_html()).replace("__HEAD_EXTRA__", head_extra())
                     .replace("__BODY_CLASS__", "" if VIDEO_URL else "novideo")
+                    .replace("__ROUTE_LEGEND__", ROUTE_LEGEND)
                     .replace("__MAP_CONFIG__", json.dumps(map_config())))
             self._send(200, page.encode(), "text/html; charset=utf-8")
         elif path == "/route.geojson" and ROUTE_BYTES is not None:

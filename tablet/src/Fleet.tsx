@@ -18,12 +18,8 @@ type Props = {
   onChangeStation: () => void;
 };
 
-const BASE_LEGEND: MapInfo['legend'] = [
-  { k: 'drone', t: 'Drone' },
-];
-
 export function FleetPanel({ s, selected, legend, station, reveal, bottomPad, onPick, onCollapse, onChangeStation }: Props) {
-  const dr = Object.values(s.drones).sort((a, b) => a.id - b.id);
+  const dr = Object.values(s.drones).filter((d) => !d.camera_test).sort((a, b) => a.id - b.id);
   const [radio, setRadio] = useState(false);
 
   const scroll = useRef<ComponentRef<typeof ScrollView>>(null);
@@ -57,7 +53,7 @@ export function FleetPanel({ s, selected, legend, station, reveal, bottomPad, on
         )}
 
         <View style={st.legend} accessibilityLabel="Map legend">
-          {(legend && legend.length ? legend : BASE_LEGEND).map((l) => (
+          {(legend || []).filter((entry) => entry.k === 'route').map((l) => (
             <View key={l.k + l.t} style={st.legendRow}>
               <View style={st.legendMark}>
                 <LegendMark k={l.k} />

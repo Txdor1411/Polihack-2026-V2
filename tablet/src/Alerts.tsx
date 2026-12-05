@@ -36,7 +36,7 @@ type Props = {
 };
 
 export function AlertsPanel({ s, linkOk, selected, kitSpeed, roomy, reveal, bottomPad, onPick, onCollapse, actions }: Props) {
-  const dr = Object.values(s.drones);
+  const dr = Object.values(s.drones).filter((d) => !d.camera_test);
   const live = dr.filter((d) => !lost(s, d)).length;
   const rev = s.alerts.filter((a) => a.status === 'review').length;
   // sus: alertele care asteapta o decizie si cea aleasa; restul, mai jos, pe un rand fiecare
