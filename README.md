@@ -77,6 +77,12 @@ sticlei e aleasă ca textul să rămână lizibil și peste stilul de hartă cel
   - după confirmare: **Mark Help Called** (operatorul sună echipa medicală și notează aici; stația nu sună
     pe nimeni; e vechiul `POST /api/ack`) și **Send Kit Drone** (alege cea mai apropiată dronă activă cu poziție);
   - **Close Alert** când s-a terminat; **Undo** / **Start Over** / **Reopen** pentru greșeli.
+- Cât timp panoul Alerts e strâns (pe ecran îngust: cât e deschisă altă filă), o alertă nouă apare ca
+  **notificare** care crește din clopoțelul din dreapta-sus: numele alertei, drona, ora, încrederea și aceleași
+  două butoane, **Confirm** și **False Alarm**. Atinsă, deschide panoul la alerta ei. După 12 secunde se
+  strânge la loc în clopoțel; alerta rămâne „To Review” în panou și în numărul galben de pe clopoțel. Dacă vin
+  mai multe, apar pe rând („1 more new alert”). Alertele care existau deja când s-a deschis pagina nu sunt
+  anunțate, iar cu panoul deschis nu apare nimic: alerta se vede direct în listă.
 - „Send Kit Drone” este deocamdată **doar notat în stație** (eticheta „DEMO” pe card, pe hartă și în Fleet):
   nu se trimite nicio comandă dronei. Linia de pe hartă și timpul estimat se calculează din pozițiile primite
   pe radio și din `KIT_DRONE_SPEED_MPS` (`config.py`).
@@ -104,7 +110,8 @@ Nu trebuie instalat nimic pe tabletă și nu trebuie cablu: stația ascultă pe 
 
 Folderul `tablet/` e o aplicație Expo (SDK 58) care rulează în Expo Go, fără cont de dezvoltator și fără
 build. Harta e chiar pagina stației, încărcată în modul „doar hartă” (`http://<laptop>:8000/?embed=1`);
-panourile Fleet și Alerts, bara de file și butoanele hărții sunt native, din Liquid Glass-ul sistemului
+panourile Fleet și Alerts, notificarea de alertă nouă, bara de file și butoanele hărții sunt native, din
+Liquid Glass-ul sistemului
 (iPadOS 26 sau mai nou; pe versiuni mai vechi rămân opace). Aplicația citește aceleași date
 (`GET /api/state`, o dată pe secundă) și apasă aceleași butoane (`POST /api/ack`, `POST /api/alert`).
 
@@ -119,8 +126,11 @@ panourile Fleet și Alerts, bara de file și butoanele hărții sunt native, din
    o scrieți în ecranul „Station Not Found” sau, mai târziu, la Fleet → „Change”.
 
 Butonul albastru cu roată dințată e al Expo Go (meniul lui de dezvoltare), nu al aplicației. Se poate
-trage în alt colț. Nu apare dacă aplicația se deschide din Safari cu adresa
-`exp://<adresa laptopului>:8081?__expo_disable_fab=1`.
+trage în alt colț. Nu apare dacă aplicația se deschide cu adresa
+`exp://<adresa laptopului>:8081?__expo_disable_fab=1`: cât merge `npx expo start`, rulați în alt terminal
+`cd tablet && npm run qr` și scanați cu Camera codul afișat (adresa se poate scrie și în Safari, pe iPad).
+Dacă Expo a pornit pe alt port sau Mac-ul are mai multe rețele: `npm run qr -- 8082`,
+`npm run qr -- 192.168.1.20`.
 
 Regulile de afișare (texte, stări, drona propusă pentru trusă) sunt aceleași ca în pagină și sunt scrise
 a doua oară în `tablet/src/station.ts`: dacă se schimbă în `base_station.py`, se schimbă și acolo.
@@ -216,6 +226,12 @@ python drone_node.py --source picam --base-host <IP laptop> --mav /dev/serial0 -
   50 ms, cel mai lung 26–41 ms. Capturile hărții din aceleași unghiuri (Terrain și Satellite) au ieșit la fel
   pixel cu pixel, în afara liniei animate a dronei cu trusa. A fost rulată și calea de rezervă, în care solul
   e desenat de pagină (fără worker, cu worker care nu pornește, cu worker care cade pe parcurs).
+- Notificarea de alertă nouă, cu `fake_alert.py`: în pagină (Chromium, 1280×800 și 600×820) și în aplicația
+  de tabletă (Expo Go pe simulatorul de iPad, culcat și în picioare): creșterea din clopoțel, Confirm,
+  False Alarm, două alerte la rând, deschiderea panoului la alerta atinsă, strângerea după 12 secunde.
+  Mișcarea a fost privită cadru cu cadru: în pagină din mărimea citită la fiecare cadru, în aplicație
+  dintr-o filmare a simulatorului.
+- `npm run qr` (în `tablet/`): codul desenat în terminal a fost citit înapoi cu un decodor și dă adresa bună.
 
 ## Ce nu a fost testat
 
@@ -231,6 +247,8 @@ python drone_node.py --source picam --base-host <IP laptop> --mav /dev/serial0 -
   și cum se citește sticla pe ecranul adevărat rămân de probat înainte de demo.
 - Viteza hărții nu a fost măsurată pe un iPad real: cifrele de mai sus sunt din simulator, iar pe tabletă
   mișcarea a fost doar privită.
+- Notificarea de alertă nouă pe un iPad real, în Safari și cu „Reduce Motion” pornit (doar în Chromium și pe
+  simulator). Codul de la `npm run qr` nu a fost scanat cu camera unui iPad.
 - Pagina pe un iPad real, în Safari pe Mac, în Firefox, pe telefon ori pe un calculator fără placă grafică
   (pe simulatorul de iPad a mers). Harta cere internet pentru tigle: fără conexiune rămân panoul de alerte
   și lista de drone.
