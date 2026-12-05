@@ -30,6 +30,33 @@ def runner_pose(*raised_sides):
 
 
 class CameraTest(unittest.TestCase):
+    def test_live_camera_recovers_without_sending_alerts_or_status_while_offline(self):
+        frame = np.ones((48, 64, 3), dtype=np.uint8)
+        capture, model, sender, stream = Mock(), Mock(), Mock(), Mock()
+        model.track.return_value = [Mock()]
+        tracker = Mock()
+        model.predictor.trackers = [tracker]
+        good, bad = (True, frame), (False, None)
+        capture.read.side_effect = [good, bad, good, bad, bad, good]
+        capture.open.side_effect = [False, True]
+        prior_runners = []
+        def annotate(result, holds, now):
+            prior_runners.append(tuple(holds))
+            holds[7] = object()
+            return frame, []
+        with (patch.object(camera.cv2, "VideoCapture", return_value=capture),
+              patch.object(camera, "annotate_runners", side_effect=annotate),
+              patch.object(camera, "show_preview", side_effect=[True, True, True, True, False]),
+              patch.object(camera.cv2, "destroyAllWindows"), redirect_stdout(io.StringIO())):
+            camera.run_camera("0", model, sender, stream, show=True)
+        self.assertEqual(prior_runners, [(), (7,), ()])
+        self.assertEqual([call.args for call in capture.open.call_args_list], [(0,), (0,)])
+        self.assertEqual(model.track.call_count, 3)
+        self.assertEqual(sender.publish.call_count, 3)
+        published = [call.args[0] for call in stream.publish.call_args_list]
+        self.assertEqual([image is frame for image in published], [True, True, False, False, True])
+        tracker.reset.assert_called_once()
+
     def test_idle_heartbeat_and_alert_wire_format(self):
         link = Mock()
         sender = camera.CameraSender(link, 240)

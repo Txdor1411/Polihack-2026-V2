@@ -229,9 +229,51 @@ class CameraSender:
             print(f"gesture_arm_up runner={track}", flush=True)
 
 
+def read_frame(capture):
+    try:
+        ok, frame = capture.read()
+    except cv2.error:
+        return None
+    return frame if ok else None
+
+
+def show_preview(frame, delay_ms=1):
+    cv2.imshow("Camera test", frame)
+    key = cv2.waitKey(delay_ms) & 0xFF
+    return key not in (27, ord("q")) and cv2.getWindowProperty("Camera test", cv2.WND_PROP_VISIBLE) >= 1
+
+
+def reconnect_camera(capture, device, stream, show):
+    """Keep the existing MJPEG clients connected while the live source is offline."""
+    offline = np.full((C.FRAME_H, C.FRAME_W, 3), 30, dtype=np.uint8)
+    cv2.putText(offline, "Camera disconnected - reconnecting...", (16, C.FRAME_H // 2),
+                cv2.FONT_HERSHEY_SIMPLEX, 0.7, (235, 235, 235), 1, cv2.LINE_AA)
+    print("Camera stopped sending frames. Reopening the source...", flush=True)
+    delay = 1
+    while True:
+        capture.release()
+        stream.publish(offline)
+        if show:
+            if not show_preview(offline, delay * 1000):
+                return None
+        else:
+            time.sleep(delay)
+        try:
+            opened = capture.open(device)
+        except cv2.error:
+            opened = False
+        if opened:
+            frame = read_frame(capture)
+            if frame is not None:
+                print("Camera reconnected.", flush=True)
+                return frame
+        delay = min(5, delay * 2)
+
+
 def run_camera(source, model, sender, stream, show=False):
     is_file = Path(source).is_file() if "://" not in source else False
-    capture = cv2.VideoCapture(int(source) if source.isdecimal() and not is_file else source)
+    device = int(source) if source.isdecimal() and not is_file else source
+    capture = cv2.VideoCapture(device)
     holds = {}
     previous_media_time = None
     try:
@@ -239,11 +281,21 @@ def run_camera(source, model, sender, stream, show=False):
             raise SystemExit("Cannot open the camera or video source.")
         fps = capture.get(cv2.CAP_PROP_FPS) if is_file else 0
         while True:
-            ok, frame = capture.read()
-            if not ok:
-                if is_file and previous_media_time is not None:
+            frame = read_frame(capture)
+            if frame is None:
+                if is_file:
+                    if previous_media_time is None:
+                        raise SystemExit("No readable frames in the video file.")
                     break
-                raise SystemExit("No camera frame. Check the source and camera permissions.")
+                # A dropped sample alone need not interrupt a runner's hold.
+                frame = read_frame(capture)
+                if frame is None:
+                    holds.clear()
+                    for tracker in getattr(model.predictor, "trackers", ()):
+                        tracker.reset()
+                    frame = reconnect_camera(capture, device, stream, show)
+                    if frame is None:
+                        break
             observed_at = time.monotonic()
             if is_file:
                 # A recorded one-second hold has the same duration on a fast or slow CPU.
@@ -259,10 +311,8 @@ def run_camera(source, model, sender, stream, show=False):
             display, alerts = annotate_runners(result, holds, observed_at)
             sender.publish(alerts, time.monotonic())
             stream.publish(display)
-            if show:
-                cv2.imshow("Camera test", display)
-                if cv2.waitKey(1) & 0xFF in (27, ord("q")) or cv2.getWindowProperty("Camera test", cv2.WND_PROP_VISIBLE) < 1:
-                    break
+            if show and not show_preview(display):
+                break
     finally:
         capture.release()
         if show:
