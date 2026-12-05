@@ -325,11 +325,37 @@ pre{margin:4px 0 2px;padding:8px 10px;border-radius:12px;background:var(--card);
 @supports not ((backdrop-filter:blur(1px)) or (-webkit-backdrop-filter:blur(1px))){:root{--lg-panel:#222327;--lg-ctl:#3c3d43;--card:#2c2c2e;--tile:#343338}}
 @media (prefers-reduced-transparency:reduce){:root{--lg-panel:#222327;--lg-ctl:#3c3d43;--lg-panel-fx:none;--lg-ctl-fx:none;--card:#2c2c2e;--tile:#343338}
  .pip .chip{background:#18191d;-webkit-backdrop-filter:none;backdrop-filter:none}}
+/* --- nota de alerta noua: cat timp panoul de alerte nu se vede, o alerta noua creste din clopotel ca un card mic de sticla,
+   cu aceleasi doua decizii ca in panou; dupa 12 secunde se strange la loc (alerta ramane in panou) --- */
+#s-right{position:relative}#open-alerts{z-index:1}
+#toast{position:absolute;z-index:0;top:0;right:calc(100% + 12px);width:min(344px,calc(100vw - 108px));padding:12px;border-radius:26px;
+ background:var(--lg-panel);border:1px solid var(--lg-rim);-webkit-backdrop-filter:var(--lg-panel-fx);backdrop-filter:var(--lg-panel-fx);
+ box-shadow:0 20px 56px rgba(0,0,0,.42),0 2px 6px rgba(0,0,0,.25),var(--lg-shine);
+ transform-origin:calc(100% + 36px) 24px;transform:scale(.02);visibility:hidden;
+ transition:transform .24s cubic-bezier(.5,0,.9,.3),visibility 0s .24s}
+#s-right>#toast{pointer-events:none}
+/* deschiderea: acelasi arc amortizat critic ca in aplicatia de tableta (porneste lin, nu trece de marimea ei);
+   browserele fara linear() raman pe curba obisnuita */
+#toast.on{transform:none;visibility:visible;transition:transform .42s var(--ease),visibility 0s;
+ transition:transform .5s linear(0,.062,.193,.341,.479,.598,.696,.773,.832,.877,.911,.936,.954,.967,.976,.983,.988,.992,.994,.996,1),visibility 0s}
+#s-right>#toast.on{pointer-events:auto}
+#toast-in{display:flex;flex-direction:column;gap:10px;opacity:0;transition:opacity .1s}
+#toast.on #toast-in{opacity:1;transition:opacity .26s .12s}
+#toast.sw #toast-in{animation:toast-swap .28s var(--ease)}
+@keyframes toast-swap{from{opacity:0}}
+#toast .th{display:flex;align-items:center;gap:12px;width:100%;min-height:44px;text-align:left;border-radius:12px}
+#toast .nm{flex-wrap:nowrap;white-space:nowrap;overflow:hidden}
+#toast .go{color:#9a9aa2}#toast .go .i{width:18px;height:18px}
+#toast .tf,#toast .tm{color:var(--text3);font-size:13px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;font-variant-numeric:tabular-nums}
+#toast .tf{padding:0 2px}#toast .tm{color:var(--text2);text-align:center}
+#open-alerts.ring{animation:bell-ring .57s var(--ease)}
+@keyframes bell-ring{26%{transform:scale(1.16)}}
+@media (max-width:959px){#toast{transform-origin:100% 0}} /* fara clopotel sus (filele sunt jos): creste din coltul ei */
 @media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
 /* embed (?embed=1 sau WebView-ul aplicatiei de tableta): ramane harta cu ce sta pe ea (note, scara, atribuire, video);
    panourile, filele si butoanele hartii sunt desenate de aplicatie, care spune paginii cat loc liber are (--emb-*) */
 body.embed{-webkit-user-select:none;user-select:none;-webkit-touch-callout:none;touch-action:none}
-body.embed #fleet,body.embed #alerts,body.embed #tabs,body.embed #open-fleet,body.embed #open-alerts,body.embed #mapctl{display:none!important}
+body.embed #fleet,body.embed #alerts,body.embed #tabs,body.embed #open-fleet,body.embed #open-alerts,body.embed #mapctl,body.embed #toast{display:none!important}
 body.embed #stage{position:fixed!important;left:var(--emb-l,12px)!important;right:var(--emb-r,12px)!important;top:var(--emb-t,12px)!important;bottom:var(--emb-b,12px)!important}
 /* coloana butoanelor hartii ramane rezervata (butoanele aplicatiei stau peste ea); notele coboara sub butonul "Fleet" al aplicatiei */
 body.embed #s-right{min-width:48px}
@@ -355,6 +381,7 @@ body.embed #s-notes{margin-top:var(--emb-n,0px)}
 <span><b id="n-map-t"></b><small id="n-map-d"></small></span></div>
 </div>
 <div id="s-right">
+<div id="toast"><div id="toast-in"></div></div>
 <button class="ctl glass" id="open-alerts" aria-label="Open alerts panel" title="Alerts" onclick="panel('alerts',true)"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4a6 6 0 0 0-6 6v4l-2 3h16l-2-3v-4a6 6 0 0 0-6-6z M10 20h4"/></svg><b class="badge" id="ab" hidden></b></button>
 <div id="mapctl">
 <div class="ctl-wrap"><div class="ctl-group glass" role="group" aria-label="Map view">
@@ -424,7 +451,8 @@ window.station={
 // Pe ecran lat panourile se strang intr-un buton rotund; pe ecran ingust (tableta) se aleg din bara de file.
 function setTab(t){document.body.dataset.tab=t;$('tabs').style.setProperty('--tab',Math.max(0,['alerts','fleet','map'].indexOf(t)));
  document.querySelectorAll('#tabs button').forEach(b=>{const on=b.dataset.tab===t;b.classList.toggle('on',on);
-  if(on)b.setAttribute('aria-current','page');else b.removeAttribute('aria-current');});syncPad();}
+  if(on)b.setAttribute('aria-current','page');else b.removeAttribute('aria-current');});syncPad();
+ if(lastState)toastSync(lastState);}
 // Pe ecran ingust harta ramane pe tot ecranul, sub panoul de sticla. Marginea de jos a camerei (padding) tine "centrul" hartii
 // in zona care se vede deasupra panoului, exact unde era cand harta se oprea la marginea lui.
 const narrow=matchMedia('(max-width:959px)');
@@ -436,6 +464,7 @@ function syncPad(){if(!map)return;const mr=map.getContainer().getBoundingClientR
  if(!userMoved&&routeCoords.length)fitRoute(0);}
 let fleetTouched=false;
 function panel(name,show){document.body.classList.toggle(name+'-off',!show);if(name==='fleet')fleetTouched=true;
+ if(lastState)toastSync(lastState);
  const t=show?document.querySelector('#'+name+' .collapse'):$('open-'+name);if(t)t.focus();
  // un panou deschis sau strans schimba locul liber al hartii: traseul se reincadreaza, daca omul n-a miscat harta
  if(map&&!userMoved&&routeCoords.length)fitRoute(450);}
@@ -816,11 +845,46 @@ function ack(id){return post('/api/ack?id='+id);}                     // "Mark H
 function act(id,action,drone){return post('/api/alert?id='+id+'&action='+action+(drone===undefined?'':'&drone='+drone));}
 async function tick(){let s;try{s=await (await fetch('/api/state')).json();}catch(e){linkState(false);return;}
  linkState(true);lastState=s;render(s);       // panoul nu depinde de harta
+ toastSync(s);
  try{if(map&&map.loaded())drawMarkers(s);}catch(e){console.warn('map:',e);}
  if(vimg&&vidDown&&++vidTry%5===0)vimg.src=VSRC;          // fluxul video a cazut: mai incearca din 5 in 5 secunde
  if(s.alerts.length>lastAlert){if(lastAlert||s.alerts.length){beep();const a=s.alerts[0];$('say').textContent='New alert: '+(NAMES[a.kind]||'Alert')+' '+a.id+', to review.';}
   lastAlert=s.alerts.length;}
  tellMap();}
+// ---------- nota de alerta noua: cat timp panoul de alerte nu se vede, alerta iese din clopotel ----------
+// Alertele gasite la prima citire nu sunt "noi". O alerta e recunoscuta dupa numar si ora, ca statia repornita o ia de la 1.
+const TOAST_MS=12000,akey=a=>a.id+':'+a.time;let known=null,tq=[],tkey=null,ttimer=0;
+const alertsVisible=()=>matchMedia('(min-width:960px)').matches?!document.body.classList.contains('alerts-off'):document.body.dataset.tab==='alerts';
+function toastHTML(a,more){const pos=hasPos(a);
+ const facts=[a.conf+'% '+(a.camera_test?'person confidence':'confidence'),a.camera_test?'':a.dist.toFixed(1)+(pos?' m from the drone':' m away'),pos?'':'no position']
+  .filter(Boolean).join(' \u00b7 ');
+ return `<button class="th" data-fk="t0" title="Open in the alerts panel" aria-label="New alert: ${NAMES[a.kind]||'Alert'} ${a.id}, to review. Opens it in the alerts panel" onclick="toastOpen(${a.id})">
+ <span class="ico review">${ic(a.kind==='X_SIGN'?'x':'bang')}</span>
+ <span class="tt"><span class="nm">${title(a)}</span><span class="meta">${a.camera_test?'Camera':'Drone'} ${a.drone} \u00b7 runner #${a.track} \u00b7 ${hms(a.time)}</span></span>
+ <span class="go">${ic('chev')}</span></button>
+ <p class="tf">${facts}</p>
+ <div class="acts"><button class="btn pri" data-fk="t1" onclick="toastAct(${a.id},'confirm')">Confirm</button><button class="btn" data-fk="t2" onclick="toastAct(${a.id},'dismiss')">False Alarm</button></div>
+ ${more?'<p class="tm">'+more+' more new alert'+(more>1?'s':'')+'</p>':''}`;}
+function toastSync(s){if(embed)return;const first=!known;if(first)known=new Set();
+ const fresh=s.alerts.filter(a=>!known.has(akey(a)));fresh.forEach(a=>known.add(akey(a)));
+ const wait=new Set(s.alerts.filter(a=>a.status==='review').map(akey));
+ tq=alertsVisible()?[]:tq.filter(k=>wait.has(k)).concat(first?[]:fresh.filter(a=>a.status==='review').sort((x,y)=>x.time-y.time||x.id-y.id).map(akey));
+ const a=tq.length?s.alerts.find(x=>akey(x)===tq[0]):null,k=a?akey(a):null,el=$('toast');
+ if(a)setHTML($('toast-in'),toastHTML(a,tq.length-1));
+ el.classList.toggle('on',!!a);
+ if(k===tkey)return;
+ const swap=!!(k&&tkey);tkey=k;clearTimeout(ttimer);
+ el.classList.remove('sw');
+ if(!k)return;
+ ttimer=setTimeout(()=>{tq=tq.filter(x=>x!==k);if(lastState)toastSync(lastState);},TOAST_MS);
+ if(swap){void el.offsetWidth;el.classList.add('sw');}        // o alerta ii ia locul alteia: doar textul se schimba
+ else{const b=$('open-alerts');b.classList.remove('ring');void b.offsetWidth;b.classList.add('ring');}}
+function toastDrop(id){const a=lastState&&lastState.alerts.find(x=>x.id===id);if(a)tq=tq.filter(k=>k!==akey(a));if(lastState)toastSync(lastState);}
+function toastAct(id,action){toastDrop(id);act(id,action);}
+// atinsa, nota deschide panoul de alerte la alerta ei si duce harta la marker
+function toastOpen(id){const key='a'+id;tq=[];if(selected===key)selected=null;pick(key,false);
+ if(map&&markers[key]){const p=markers[key].getLngLat();userMoved=true;camTo({center:[p.lng,p.lat]},600);}
+ if(lastState)toastSync(lastState);}
 setTab('alerts');
 try{initMap();}catch(e){mapFail("The map didn't start. Alerts still work in the panel.");}
 setInterval(tick,1000);tick();

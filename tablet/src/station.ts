@@ -69,6 +69,8 @@ export const hasPos = (o: Pos) => !!(o.lat || o.lon) && Math.abs(o.lat) <= 90 &&
 export const lost = (s: StationState, d: Drone) => s.now - d.seen >= 6;
 export const isOpen = (a: Alert) => a.status === 'review' || a.status === 'confirmed';
 export const alertName = (a: Alert) => NAMES[a.kind] || 'Alert';
+// O alerta, recunoscuta si dupa o repornire a statiei (numerele ei o iau atunci de la 1).
+export const alertKey = (a: Alert) => a.id + ':' + a.time;
 
 export function meters(a: Pos, b: Pos) {
   const k = Math.PI / 180;

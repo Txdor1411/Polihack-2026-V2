@@ -2,7 +2,7 @@ import AsyncStorage from '@react-native-async-storage/async-storage';
 import Constants from 'expo-constants';
 import { StatusBar } from 'expo-status-bar';
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
-import { KeyboardAvoidingView, Linking, Pressable, StyleSheet, Text, TextInput, useWindowDimensions, View, type StyleProp, type ViewStyle } from 'react-native';
+import { Animated, KeyboardAvoidingView, Linking, Pressable, StyleSheet, Text, TextInput, useWindowDimensions, View, type StyleProp, type ViewStyle } from 'react-native';
 import { SafeAreaProvider, useSafeAreaInsets } from 'react-native-safe-area-context';
 import { WebView, type WebViewMessageEvent } from 'react-native-webview';
 import { AlertsPanel, type Actions } from './src/Alerts';
@@ -11,7 +11,8 @@ import { MapControls, RoundButton, TAB_H, TabBar, type Tab } from './src/Chrome'
 import { FleetPanel } from './src/Fleet';
 import { Glass } from './src/Glass';
 import { Icon } from './src/Icon';
-import { cleanAddress, looksLikeStation, type MapInfo, type StationState } from './src/station';
+import { AlertNotice, NOTICE_MS, useBellPulse } from './src/Notice';
+import { alertKey, cleanAddress, looksLikeStation, type Alert, type MapInfo, type StationState } from './src/station';
 import { C, CTL, GAP, MID, WIDE } from './src/theme';
 
 // Aplicatia de tableta a statiei de baza. Harta e pagina statiei (base_station.py), incarcata intr-un WebView in modul
@@ -243,6 +244,52 @@ function Station() {
     if (webReady) js('station.select(' + JSON.stringify(selRef.current) + ',false)');
   }, [webReady, js]);
 
+  // ---- alerta noua: cat timp panoul de alerte nu se vede, iese ca nota din clopotel (src/Notice.tsx)
+  const alertsVisible = wide ? alertsShown : tab === 'alerts';
+  const known = useRef<Set<string> | null>(null); // alertele vazute deja; cele gasite la pornire nu sunt "noi"
+  const [queue, setQueue] = useState<string[]>([]); // alertele noi care asteapta sa fie aratate, cea mai veche prima
+  useEffect(() => {
+    known.current = null;
+    setQueue([]);
+  }, [station]);
+  useEffect(() => {
+    if (!s) return;
+    const first = !known.current;
+    const seen = known.current || (known.current = new Set<string>());
+    const fresh = s.alerts.filter((a) => !seen.has(alertKey(a)));
+    fresh.forEach((a) => seen.add(alertKey(a)));
+    const waiting = new Set(s.alerts.filter((a) => a.status === 'review').map(alertKey));
+    const add =
+      first || alertsVisible
+        ? []
+        : fresh
+            .filter((a) => a.status === 'review')
+            .sort((x, y) => x.time - y.time || x.id - y.id)
+            .map(alertKey);
+    setQueue((q) => {
+      const next = alertsVisible ? [] : [...q.filter((k) => waiting.has(k)), ...add];
+      return next.length === q.length && next.every((k, i) => k === q[i]) ? q : next;
+    });
+  }, [s, alertsVisible]);
+  const notice = useMemo(() => (s && queue.length ? s.alerts.find((a) => alertKey(a) === queue[0]) || null : null), [s, queue]);
+  const noticeKey = notice ? alertKey(notice) : null;
+  const drop = useCallback((a: Alert) => setQueue((q) => q.filter((k) => k !== alertKey(a))), []);
+  useEffect(() => {
+    if (!noticeKey) return;
+    const t = setTimeout(() => setQueue((q) => q.filter((k) => k !== noticeKey)), NOTICE_MS);
+    return () => clearTimeout(t);
+  }, [noticeKey]);
+  const bell = useBellPulse(wide ? noticeKey : null);
+  const noticeW = Math.min(344, W - L - R - CTL - GAP);
+  const openNotice = (a: Alert) => {
+    const key = 'a' + a.id;
+    select(key);
+    js('station.select(' + JSON.stringify(key) + ',true)');
+    if (wide) setAlertsOpen(true);
+    else setTab('alerts');
+    setReveal({ key, n: Date.now() });
+  };
+
   const review = s ? s.alerts.filter((a) => a.status === 'review').length : 0;
   const kitSpeed = info && info.kitSpeed > 0 ? info.kitSpeed : null;
 
@@ -329,6 +376,24 @@ function Station() {
 
           {menuOpen ? <Pressable accessibilityLabel="Close the map style menu" onPress={() => setMenuOpen(false)} style={StyleSheet.absoluteFill} /> : null}
 
+          <AlertNotice
+            a={alertsVisible ? null : notice}
+            more={Math.max(0, queue.length - 1)}
+            width={noticeW}
+            right={stageR + CTL + GAP}
+            top={top}
+            origin={wide ? [noticeW + GAP + CTL / 2, CTL / 2] : [noticeW, 0]}
+            onOpen={openNotice}
+            onConfirm={(a) => {
+              drop(a);
+              actions.act(a.id, 'confirm');
+            }}
+            onDismiss={(a) => {
+              drop(a);
+              actions.act(a.id, 'dismiss');
+            }}
+          />
+
           {wide && !fleetOpen ? (
             <View style={{ position: 'absolute', left: stageL, top }}>
               <RoundButton label="Open fleet panel" onPress={() => setFleetPref(true)}>
@@ -338,9 +403,11 @@ function Station() {
           ) : null}
           <View style={{ position: 'absolute', right: stageR, top, alignItems: 'center', gap: GAP }}>
             {wide && !alertsShown ? (
-              <RoundButton label={'Open alerts panel' + (review ? ', ' + review + ' to review' : '')} badge={review} onPress={() => setAlertsOpen(true)}>
-                <Icon name="bell" size={20} />
-              </RoundButton>
+              <Animated.View style={{ transform: [{ scale: bell }] }}>
+                <RoundButton label={'Open alerts panel' + (review ? ', ' + review + ' to review' : '')} badge={review} onPress={() => setAlertsOpen(true)}>
+                  <Icon name="bell" size={20} />
+                </RoundButton>
+              </Animated.View>
             ) : null}
             <MapControls
               info={info}
