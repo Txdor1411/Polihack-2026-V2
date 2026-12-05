@@ -84,7 +84,7 @@ export function AlertsPanel({ s, linkOk, selected, kitSpeed, roomy, reveal, bott
         {/* fara alerte statia nu spune "totul e in regula": spune doar ce stie (daca aude drone sau nu) */}
         {!s.alerts.length ? (
           live ? (
-            <Empty icon="bell" title="No Alerts" text="When a drone sees a fallen runner or an X sign, it shows up here for you to review." />
+            <Empty icon="bell" title="No Alerts" text="Detected help signals and fallen runners appear here for review." />
           ) : (
             <Empty icon="drone" title="No Drones Live" text="Nothing can be detected until a drone reports in." />
           )
@@ -137,6 +137,7 @@ function AlertTitle({ a, size }: { a: Alert; size: number }) {
         {alertName(a)} <Text style={st.nmN}>#{a.id}</Text>
       </Text>
       {a.sim ? <Tag>SIM</Tag> : null}
+      {a.camera_test ? <Tag>Camera test</Tag> : null}
     </View>
   );
 }
@@ -272,14 +273,14 @@ function AlertCard({
             </View>
           </View>
           <Text style={st.meta}>
-            Drone {a.drone} {'·'} person #{a.track} {'·'} {hms(a.time)}
+            {a.camera_test ? 'Camera' : 'Drone'} {a.drone} {'·'} runner #{a.track} {'·'} {hms(a.time)}
           </Text>
         </View>
       </Pressable>
       <View style={st.tiles}>
-        <Tile roomy={roomy} value={String(a.conf)} unit="%" label="confidence" />
-        <Tile roomy={roomy} value={a.dist.toFixed(1)} unit="M" label="from the drone" />
-        <Tile roomy={roomy} value={Math.round(a.bearing) + '°'} label="bearing" />
+        <Tile roomy={roomy} value={String(a.conf)} unit="%" label={a.camera_test ? 'person confidence' : 'confidence'} />
+        <Tile roomy={roomy} value={a.camera_test ? '—' : a.dist.toFixed(1)} unit={a.camera_test ? undefined : 'M'} label="distance" />
+        <Tile roomy={roomy} value={a.camera_test ? '—' : Math.round(a.bearing) + '°'} label="bearing" />
         <Tile
           roomy={roomy}
           value={pos ? (a.gps ? 'GPS' : 'Manual') : 'None'}
@@ -377,7 +378,7 @@ function EarlierRow({ a, first, onPick }: { a: Alert; first: boolean; onPick: (k
       <View style={st.tt}>
         <AlertTitle a={a} size={16} />
         <Text style={st.meta}>
-          Drone {a.drone} {'·'} {hms(a.time)} {'·'} {what}
+          {a.camera_test ? 'Camera' : 'Drone'} {a.drone} {'·'} runner #{a.track} {'·'} {hms(a.time)} {'·'} {what}
           {hasPos(a) ? '' : ' · No position'}
         </Text>
       </View>

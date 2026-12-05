@@ -4,10 +4,11 @@ import socket
 import struct
 from dataclasses import dataclass
 
-MSG_STATUS, MSG_FALLEN, MSG_X_SIGN = 0, 1, 2
-KIND_NAMES = {MSG_STATUS: "STATUS", MSG_FALLEN: "FALLEN", MSG_X_SIGN: "X_SIGN"}
+MSG_STATUS, MSG_FALLEN, MSG_X_SIGN, MSG_ARM_UP = 0, 1, 2, 3
+KIND_NAMES = {MSG_STATUS: "STATUS", MSG_FALLEN: "FALLEN", MSG_X_SIGN: "X_SIGN", MSG_ARM_UP: "ARM_UP"}
 FLAG_GPS = 1          # coordonatele vin de la GPS (altfel sunt puse manual)
 FLAG_SIM = 2          # drona simulata
+FLAG_CAMERA_TEST = 4  # camera de test, fara telemetrie de zbor
 
 _FMT = "<BBBBHiiHhBB"  # 20 octeti
 PACKET_SIZE = struct.calcsize(_FMT)
@@ -52,6 +53,9 @@ class UdpLink:
 
     def send(self, packet):
         self.sock.sendto(packet.pack(), self.addr)
+
+    def close(self):
+        self.sock.close()
 
 
 class SerialLink:

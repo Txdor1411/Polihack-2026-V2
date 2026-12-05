@@ -8,9 +8,7 @@ import argparse
 import math
 import os
 import subprocess
-import threading
 import time
-from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
 import cv2
 
@@ -18,32 +16,9 @@ import config as C
 import control
 from link import FLAG_GPS, MSG_FALLEN, MSG_STATUS, MSG_X_SIGN, Packet, SerialLink, UdpLink
 from logic import EventDetector, is_lying
+from video_stream import VideoStream
 
 TRACKER_CFG = os.path.join(os.path.dirname(os.path.abspath(__file__)), "tracker.yaml")
-latest_jpeg = None
-jpeg_lock = threading.Condition()
-
-
-class StreamHandler(BaseHTTPRequestHandler):
-    def log_message(self, *a):
-        pass
-
-    def do_GET(self):
-        if self.path != "/stream":
-            self.send_error(404)
-            return
-        self.send_response(200)
-        self.send_header("Content-Type", "multipart/x-mixed-replace; boundary=frame")
-        self.end_headers()
-        try:
-            while True:
-                with jpeg_lock:
-                    jpeg_lock.wait(timeout=2)
-                    data = latest_jpeg
-                if data:
-                    self.wfile.write(b"--frame\r\nContent-Type: image/jpeg\r\n\r\n" + data + b"\r\n")
-        except (BrokenPipeError, ConnectionError):
-            pass
 
 
 def open_camera(source):
@@ -73,7 +48,6 @@ def play_audio(path):
 
 
 def main():
-    global latest_jpeg
     ap = argparse.ArgumentParser()
     ap.add_argument("--source", default="0", help="numar de camera, fisier video sau 'picam'")
     ap.add_argument("--model", default=C.MODEL)
@@ -96,8 +70,8 @@ def main():
         from mav import Mav
         mav = Mav(args.mav)
     detector = EventDetector()
-    threading.Thread(target=ThreadingHTTPServer(("0.0.0.0", C.STREAM_PORT), StreamHandler).serve_forever,
-                     daemon=True).start()
+    stream = VideoStream(("0.0.0.0", C.STREAM_PORT))
+    stream.start()
     print(f"Flux video: http://<adresa-acestui-calculator>:{C.STREAM_PORT}/stream")
 
     seq = 0
@@ -206,15 +180,12 @@ def main():
         if cmd_text:
             cv2.putText(frame, cmd_text, (8, C.FRAME_H - 10), cv2.FONT_HERSHEY_SIMPLEX, 0.5, (255, 255, 255), 1)
 
-        ok, jpg = cv2.imencode(".jpg", frame, [cv2.IMWRITE_JPEG_QUALITY, 70])
-        if ok:
-            with jpeg_lock:
-                latest_jpeg = jpg.tobytes()
-                jpeg_lock.notify_all()
+        stream.publish(frame)
         if args.show:
             cv2.imshow("drona", frame)
             if cv2.waitKey(1) & 0xFF == 27:
                 break
+    stream.stop()
 
 
 if __name__ == "__main__":

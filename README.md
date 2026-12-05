@@ -14,6 +14,7 @@ de 20 de octeți la bază și se poate apropia de persoană până la 2,5 metri.
 | `mav.py` | legătura cu ArduPilot |
 | `drone_node.py` | programul de pe dronă: cameră, detecție, alertă, flux video, apropiere |
 | `base_station.py` | stația de bază: hartă, flotă, verificarea alertelor și intervenția |
+| `camera_test.py` | test cu cameră sau fișier video, braț ridicat, alerte UDP și previzualizare live |
 | `map_fx.js` | aspectul „Teren” al hărții: sol desenat de shader, copaci și clădiri 3D (opțional) |
 | `tracker.yaml` | pragurile de urmărire, coborâte pentru oameni întinși |
 | `fake_fleet.py` | drone simulate pe hartă, marcate „simulat” |
@@ -23,7 +24,25 @@ de 20 de octeți la bază și se poate apropia de persoană până la 2,5 metri.
 | `test_station.py` | teste pentru deciziile operatorului din stația de bază |
 | `tablet/` | aplicația de tabletă (Expo Go): aceeași stație, cu panouri din Liquid Glass-ul iPadOS |
 
-## Pornire pe laptop, fără dronă
+## Testul cu cameră pe laptop
+
+Instalați dependențele din `requirements.txt` într-un mediu Python activ. Din rădăcina proiectului, porniți stația și camera în **două terminale**.
+
+```sh
+python base_station.py --video http://127.0.0.1:8080/stream
+```
+
+```sh
+python camera_test.py --source 0 --base-host 127.0.0.1
+```
+
+Deschideți `http://localhost:8000`. Ridicați un braț lângă cap și țineți-l drept timp de o secundă, cu umărul, cotul și încheietura în cadru. Fiecare persoană are propriul număr. O menținere produce o singură alertă **Raised arm**, marcată **Camera test** în **To Review**. Coborâți brațul înainte de a repeta. Operatorul poate alege **Confirm** sau **False Alarm**. Camera nu măsoară poziția pe traseu, distanța sau direcția. Alerta apare în listă, iar fluxul live arată persoanele numerotate.
+
+Implicit, camera are ID-ul 240 și trimite un pachet de stare la fiecare două secunde cât timp primește cadre. Alertele folosesc `ARM_UP` (tip 3) cu `FLAG_CAMERA_TEST` (`0x04`) în pachetele existente de 20 de octeți, pe UDP 5005. Câmpul de încredere reprezintă detecția persoanei. Pentru o altă cameră folosiți `--source 1`, calea unui fișier video sau un URL acceptat de OpenCV. Modelul implicit este `yolo26n-pose.pt`. La prima rulare se descarcă prin Ultralytics sau puteți alege greutățile locale cu `--model CALE`. Opriți cele două procese cu Ctrl+C în terminalele lor.
+
+Pentru o tabletă din aceeași rețea, porniți camera cu `--stream-host 0.0.0.0` și dați stației `--video http://IP_LAPTOP:8080/stream`, înlocuind `IP_LAPTOP` cu IP-ul laptopului. Pe tabletă folosiți `http://IP_LAPTOP:8000`. Fluxul este accesibil implicit doar pe laptop.
+
+## Demonstrația existentă pentru cădere și semnul X
 
 ```
 python -m venv .venv

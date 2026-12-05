@@ -4,6 +4,7 @@
 export type Status = 'review' | 'confirmed' | 'closed' | 'dismissed';
 
 export type Alert = {
+  camera_test?: boolean;
   id: number;
   kind: string;
   drone: number;
@@ -23,6 +24,7 @@ export type Alert = {
 };
 
 export type Drone = {
+  camera_test?: boolean;
   id: number;
   lat: number;
   lon: number;
@@ -52,7 +54,7 @@ export type MapInfo = {
   legend: { k: string; t: string }[];
 };
 
-export const NAMES: Record<string, string> = { FALLEN: 'Fallen Runner', X_SIGN: 'X Sign' };
+export const NAMES: Record<string, string> = { FALLEN: 'Fallen Runner', X_SIGN: 'X Sign', ARM_UP: 'Raised arm' };
 export const STATES: Record<Status, string> = {
   review: 'To Review',
   confirmed: 'Confirmed',

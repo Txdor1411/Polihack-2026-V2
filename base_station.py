@@ -11,7 +11,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from urllib.parse import parse_qs, urlparse
 
 import config as C
-from link import FLAG_GPS, FLAG_SIM, KIND_NAMES, MSG_STATUS, PACKET_SIZE, Packet
+from link import FLAG_CAMERA_TEST, FLAG_GPS, FLAG_SIM, KIND_NAMES, MSG_STATUS, PACKET_SIZE, Packet
 
 STATE = {"alerts": [], "drones": {}, "raw": []}
 LOCK = threading.Lock()
@@ -24,16 +24,17 @@ ROUTE_CENTER = [23.59, 46.77]        # [lon, lat]; inlocuit cu centrul traseului
 def handle_packet(data, now=None):
     now = now or time.time()
     p = Packet.unpack(data)
+    camera_test = bool(p.flags & FLAG_CAMERA_TEST)
     with LOCK:
         STATE["raw"] = ([f"{time.strftime('%H:%M:%S', time.localtime(now))}  {data.hex()}"] + STATE["raw"])[:8]
         STATE["drones"][p.drone_id] = {
             "id": p.drone_id, "lat": p.lat, "lon": p.lon, "battery": p.battery_pct,
-            "gps": bool(p.flags & FLAG_GPS), "sim": bool(p.flags & FLAG_SIM), "seen": now}
+            "gps": bool(p.flags & FLAG_GPS), "sim": bool(p.flags & FLAG_SIM), "camera_test": camera_test, "seen": now}
         if p.kind != MSG_STATUS:
             STATE["alerts"].insert(0, {
                 "id": len(STATE["alerts"]) + 1, "kind": KIND_NAMES.get(p.kind, "?"), "drone": p.drone_id,
                 "track": p.track_id, "lat": p.lat, "lon": p.lon, "gps": bool(p.flags & FLAG_GPS),
-                "sim": bool(p.flags & FLAG_SIM), "dist": p.dist_m, "bearing": p.bearing_deg,
+                "sim": bool(p.flags & FLAG_SIM), "camera_test": camera_test, "dist": p.dist_m, "bearing": p.bearing_deg,
                 "conf": p.conf_pct, "time": now, "ack": False,
                 # decizia operatorului: "review" (de verificat), "confirmed", "closed" (incheiata) sau "dismissed" (alarma falsa);
                 # help = ora la care a notat ca a chemat ajutor (0 = inca nu); kit = drona notata ca trimisa cu trusa
@@ -384,7 +385,7 @@ __VIDEO__
 </nav>
 <script>
 const CFG=__MAP_CONFIG__;
-const NAMES={FALLEN:"Fallen Runner",X_SIGN:"X Sign"};
+const NAMES={FALLEN:"Fallen Runner",X_SIGN:"X Sign",ARM_UP:"Raised arm"};
 const $=id=>document.getElementById(id);
 const PATHS={check:'M5 12.5l4.5 4.5L19 7.5',bell:'M12 4a6 6 0 0 0-6 6v4l-2 3h16l-2-3v-4a6 6 0 0 0-6-6z M10 20h4',
  drone:'M10 12a2 2 0 1 0 4 0a2 2 0 1 0-4 0 M10.6 10.6L7.3 7.3 M13.4 10.6l3.3-3.3 M10.6 13.4l-3.3 3.3 M13.4 13.4l3.3 3.3 M3 5.5a2.5 2.5 0 1 0 5 0a2.5 2.5 0 1 0-5 0 M16 5.5a2.5 2.5 0 1 0 5 0a2.5 2.5 0 1 0-5 0 M3 18.5a2.5 2.5 0 1 0 5 0a2.5 2.5 0 1 0-5 0 M16 18.5a2.5 2.5 0 1 0 5 0a2.5 2.5 0 1 0-5 0',
@@ -724,7 +725,7 @@ function drawKit(s){if(!kitReady||!map)return;const now=performance.now(),feats=
 const STATES={review:'To Review',confirmed:'Confirmed',closed:'Closed',dismissed:'False Alarm'};
 const hms=t=>new Date(t*1000).toLocaleTimeString('en-GB');
 function isOpen(a){return a.status==='review'||a.status==='confirmed';}        // asteapta inca ceva de la operator
-function title(a){return (NAMES[a.kind]||'Alert')+' <span class="n">#'+a.id+'</span>'+(a.sim?'<span class="tag">SIM</span>':'');}
+function title(a){return (NAMES[a.kind]||'Alert')+' <span class="n">#'+a.id+'</span>'+(a.camera_test?'<span class="tag">Camera test</span>':a.sim?'<span class="tag">SIM</span>':'');}
 // Inlocuieste continutul doar cand s-a schimbat si pastreaza focusul de la tastatura pe acelasi buton.
 function setHTML(el,h){if(el._h===h)return;const f=document.activeElement,k=f&&el.contains(f)?f.dataset.fk:null;
  el.innerHTML=h;el._h=h;if(!k)return;
@@ -750,17 +751,17 @@ function card(s,a){const k='a'+a.id,pos=hasPos(a),st=a.status,sel=selected===k;l
  <button class="head" data-fk="${k}-0" aria-pressed="${sel}" title="${pos?'Show on the map':'No position, not on the map'}" onclick="pick('${k}',true)">
  <span class="ico ${st}">${ic(st==='closed'?'check':a.kind==='X_SIGN'?'x':'bang')}</span>
  <span class="tt"><span class="top"><span class="nm">${title(a)}</span><span class="pill ${st}">${STATES[st]}</span></span>
- <span class="meta">Drone ${a.drone} \u00b7 person #${a.track} \u00b7 ${hms(a.time)}</span></span></button>
- <div class="tiles"><div class="tile"><b>${a.conf}<span class="u">%</span></b><small>confidence</small></div>
- <div class="tile"><b>${a.dist.toFixed(1)}<span class="u">M</span></b><small>from the drone</small></div>
- <div class="tile"><b>${Math.round(a.bearing)}\u00b0</b><small>bearing</small></div>
+ <span class="meta">${a.camera_test?'Camera':'Drone'} ${a.drone} \u00b7 runner #${a.track} \u00b7 ${hms(a.time)}</span></span></button>
+ <div class="tiles"><div class="tile"><b>${a.conf}<span class="u">%</span></b><small>${a.camera_test?'person confidence':'confidence'}</small></div>
+ <div class="tile"><b>${a.camera_test?'—':a.dist.toFixed(1)+'<span class="u">M</span>'}</b><small>distance</small></div>
+ <div class="tile"><b>${a.camera_test?'—':Math.round(a.bearing)+'°'}</b><small>bearing</small></div>
  <div class="tile"><b>${pos?(a.gps?'GPS':'Manual'):'None'}</b><small${pos?' class="nw"':''}>${pos?a.lat.toFixed(5)+', '+a.lon.toFixed(5):'no position sent'}</small></div></div>
  <p class="note">${pos?(a.gps?"Position is the drone's GPS when it reported, not the runner's confirmed spot.":'Position was typed in on the drone, not measured.')
   :'No position was sent with this alert, so it has no pin on the map.'}</p>${acts}</article>`;}
 function row(s,a){const k='a'+a.id,d=a.status==='dismissed';
  const what=d?'False alarm':[a.help?'Help called':'',a.kit?'Kit drone sent':''].filter(Boolean).join(' \u00b7 ')||'Closed, nothing recorded';
  return `<button class="row" data-key="${k}" data-fk="${k}-0" onclick="pick('${k}',true)"><span class="ico ${d?'':'ok'}">${ic(d?(a.kind==='X_SIGN'?'x':'bang'):'check')}</span>
- <span class="tt"><span class="nm">${title(a)}</span><span class="meta">Drone ${a.drone} \u00b7 ${hms(a.time)} \u00b7 ${what}${hasPos(a)?'':' \u00b7 No position'}</span></span>
+ <span class="tt"><span class="nm">${title(a)}</span><span class="meta">${a.camera_test?'Camera':'Drone'} ${a.drone} \u00b7 runner #${a.track} \u00b7 ${hms(a.time)} \u00b7 ${what}${hasPos(a)?'':' \u00b7 No position'}</span></span>
  <span class="go">${ic('chev')}</span></button>`;}
 function droneRow(s,d){const k='d'+d.id,L=lost(s,d),sel=selected===k,low=d.battery!==255&&d.battery<25,ago=Math.max(0,Math.round(s.now-d.seen));
  const job=s.alerts.find(a=>a.kit&&a.kit.drone===d.id&&a.status==='confirmed');
@@ -769,7 +770,7 @@ function droneRow(s,d){const k='d'+d.id,L=lost(s,d),sel=selected===k,low=d.batte
  const what=L?seg('No signal','bad')+seg('last heard '+(ago<90?ago+' s':Math.round(ago/60)+' min')+' ago')
   :seg(batt)+(job?seg('Kit for #'+job.id+'<span class="tag">DEMO</span>'):low?seg('Low battery','warn'):seg(hasPos(d)?'Live':'No position'));
  return `<button class="row ${sel?'sel':''}" data-key="${k}" data-fk="${k}" aria-pressed="${sel}" title="${hasPos(d)?'Show on the map':'No position, not on the map'}" onclick="pick('${k}',true)">
- <span class="num ${L?'off':''}">${d.id}</span><span class="tt"><span class="nm">Drone ${d.id}${d.sim?'<span class="tag">SIM</span>':''}</span>
+ <span class="num ${L?'off':''}">${d.id}</span><span class="tt"><span class="nm">${d.camera_test?'Camera test':'Drone'} ${d.id}${d.sim?'<span class="tag">SIM</span>':''}</span>
  <span class="meta fl">${what}</span></span>${sel?'<span class="chk">'+ic('check')+'</span>':''}</button>`;}
 function render(s){
  const dr=Object.values(s.drones).sort((a,b)=>a.id-b.id),live=dr.filter(d=>!lost(s,d)).length,rev=s.alerts.filter(a=>a.status==='review').length;
@@ -783,7 +784,7 @@ function render(s){
  let h='';
  // fara alerte statia nu spune "totul e in regula": spune doar ce stie (daca aude drone sau nu)
  if(!s.alerts.length)h=live?`<div class="empty"><span class="okc idle">${ic('bell')}</span><h3>No Alerts</h3>
-  <p>When a drone sees a fallen runner or an X sign, it shows up here for you to review.</p></div>`
+  <p>Detected help signals and fallen runners appear here for review.</p></div>`
   :`<div class="empty"><span class="okc idle">${ic('drone')}</span><h3>No Drones Live</h3><p>Nothing can be detected until a drone reports in.</p></div>`;
  else if(!s.alerts.some(isOpen))h=`<div class="clear"><span class="okc">${ic('check')}</span>Nothing is waiting for a decision.</div>`;
  h+=top.map(a=>card(s,a)).join('');

@@ -155,7 +155,7 @@ function DroneRow({ s, d, first, sel, onPick }: { s: StationState; d: Drone; fir
       </View>
       <View style={st.tt}>
         <View style={st.nm}>
-          <Text style={st.nmT}>Drone {d.id}</Text>
+          <Text style={st.nmT}>{d.camera_test ? 'Camera test' : 'Drone'} {d.id}</Text>
           {d.sim ? <Tag>SIM</Tag> : null}
         </View>
         {/* segmentele trec pe randul urmator intregi; linia despartitoare de la inceput de rand ramane ascunsa */}
