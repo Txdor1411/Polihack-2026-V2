@@ -10,9 +10,20 @@
       imaginea din satelit arata padure (si in padurile / parcurile din OpenStreetMap), pe o grila fixa:
       aceiasi copaci la fiecare rulare. Prin cartiere, copaci mai mici in curti si intre blocuri, mai desi
       unde satelitul vede verde. Sunt decor, nu copaci masurati.
-   4. Un shader final pe tot cadrul: claritate, contrast, ton cald, vigneta. Fara animatii. */
+   4. Un shader final pe tot cadrul: claritate, contrast, ton cald, vigneta. Fara animatii.
+
+   Ca harta sa se miste usor: tiglele de sol se deseneaza intr-un worker (chiar acest fisier, incarcat a doua oara),
+   imaginea lor e citita din placa video fara ca placa sa fie tinuta pe loc, si ajung la harta pe rand; copacii se
+   recalculeaza in felii scurte, doar cat harta sta pe loc. */
 (function () {
 'use strict';
+
+const IN_WORKER = typeof document === 'undefined';            // in worker fisierul doar deseneaza tigle de sol (vezi la sfarsit)
+const SELF_URL = IN_WORKER ? '' : ((document.currentScript || {}).src || '');
+const canvas2d = () => {                     // un canvas din care citim pixeli
+  const cv = IN_WORKER ? new OffscreenCanvas(1, 1) : document.createElement('canvas');
+  return [cv, cv.getContext('2d', { willReadFrequently: true })];
+};
 
 const RAD = Math.PI / 180;
 const EMPTY = { type: 'FeatureCollection', features: [] };
@@ -70,7 +81,7 @@ function triangle(gl) {                      // un triunghi care acopera tot cad
 // 1. Relieful ca numere: tiglele DEM decodate in metri, tinute in memorie
 // ====================================================================================================
 function makeDem(cfg) {
-  const cv = document.createElement('canvas'), ctx = cv.getContext('2d', { willReadFrequently: true });
+  const [cv, ctx] = canvas2d();
   const get = cached(160, async key => {
     const [z, x, y] = key.split('/').map(Number);
     const r = await fetch(tileUrl(cfg.tiles, z, x, y));
@@ -248,8 +259,28 @@ void main(){
   o=vec4(pow(lin,vec3(1.0/2.2)),1.0);
 }`;
 
-function makeGround(cfg, dem) {
-  const N = cfg.fx.tilePx || (window.devicePixelRatio > 1.4 ? 1024 : 512);
+// Imaginile din satelit: ca imagini (le citeste shaderul de sol) si ca pixeli cititi din JavaScript (dupa ei se aleg
+// locurile copacilor; doar in pagina, workerul nu are nevoie de ei).
+function makeSat(cfg) {
+  if (!(cfg.sat && cfg.sat.tiles)) return { sat: null, satPixels: null };
+  const sat = cached(96, async key => {
+    const [z, x, y] = key.split('/').map(Number);
+    const r = await fetch(tileUrl(cfg.sat.tiles, z, x, y));
+    if (!r.ok) throw new Error('sat ' + r.status);
+    return createImageBitmap(await r.blob());
+  });
+  if (IN_WORKER) return { sat, satPixels: null };
+  const [pcv, pctx] = canvas2d();
+  const satPixels = cached(64, async key => {
+    const img = await sat(key);
+    if (!img) throw new Error('fara imagine');
+    pcv.width = img.width; pcv.height = img.height; pctx.drawImage(img, 0, 0);
+    return { w: img.width, h: img.height, d: pctx.getImageData(0, 0, img.width, img.height).data };
+  });
+  return { sat, satPixels };
+}
+
+function makeGround(cfg, dem, sat, N) {      // N = latura unei tigle desenate, in pixeli
   const cv = typeof OffscreenCanvas !== 'undefined' ? new OffscreenCanvas(N, N)
     : Object.assign(document.createElement('canvas'), { width: N, height: N });
   const gl = cv.getContext('webgl2', { antialias: false, alpha: false, depth: false, stencil: false, premultipliedAlpha: false });
@@ -259,7 +290,8 @@ function makeGround(cfg, dem) {
   for (const u of ['uDem', 'uImg', 'uTile', 'uN', 'uMpp', 'uWorld', 'uRes', 'uOut', 'uLod', 'uImgRect', 'uHasImg', 'uSun', 'uExag', 'uStyle'])
     U[u] = gl.getUniformLocation(prog, u);
   const demTex = gl.createTexture(), imgTex = gl.createTexture();
-  let demSize = 0, lost = false;
+  const row = N * 4, px = new Uint8Array(N * row);
+  let demSize = 0, lost = false, imgKey = '';
   cv.addEventListener('webglcontextlost', () => { lost = true; });
   for (const [tex, filter] of [[demTex, gl.NEAREST], [imgTex, gl.LINEAR]]) {
     gl.bindTexture(gl.TEXTURE_2D, tex);
@@ -271,33 +303,20 @@ function makeGround(cfg, dem) {
   gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, 1, 1, 0, gl.RGBA, gl.UNSIGNED_BYTE, new Uint8Array([120, 120, 90, 255]));
   const az = cfg.fx.sunAz * RAD, alt = cfg.fx.sunAlt * RAD;
   const sun = [Math.sin(az) * Math.cos(alt), Math.cos(az) * Math.cos(alt), Math.sin(alt)];
-  const hasSat = !!(cfg.sat && cfg.sat.tiles);
-  const sat = hasSat ? cached(96, async key => {
-    const [z, x, y] = key.split('/').map(Number);
-    const r = await fetch(tileUrl(cfg.sat.tiles, z, x, y));
-    if (!r.ok) throw new Error('sat ' + r.status);
-    return createImageBitmap(await r.blob());
-  }) : null;
-  // aceleasi imagini, ca pixeli cititi din JavaScript: dupa ele se aleg locurile copacilor
-  const pcv = document.createElement('canvas'), pctx = pcv.getContext('2d', { willReadFrequently: true });
-  const satPixels = hasSat ? cached(64, async key => {
-    const img = await sat(key);
-    if (!img) throw new Error('fara imagine');
-    pcv.width = img.width; pcv.height = img.height; pctx.drawImage(img, 0, 0);
-    return { w: img.width, h: img.height, d: pctx.getImageData(0, 0, img.width, img.height).data };
-  }) : null;
 
-  async function render(style, z, x, y, signal) {
-    if (lost) throw new Error('context WebGL pierdut');
+  // Datele unei tigle: relieful ei si al celor 8 vecine, plus imaginea din satelit. Asteapta reteaua, nu atinge GL.
+  async function load(z, x, y) {
     const jobs = [];
     for (let dy = -1; dy <= 1; dy++) for (let dx = -1; dx <= 1; dx++) jobs.push(dem(z, x + dx, y + dy));
-    const zi = sat ? Math.min(z, cfg.sat.maxzoom) : 0, d = z - zi;
-    const [tiles, img] = await Promise.all([Promise.all(jobs), sat ? sat(zi + '/' + (x >> d) + '/' + (y >> d)) : null]);
-    const c = tiles[4];
-    if (!c) throw new Error('fara relief pentru tigla ' + z + '/' + x + '/' + y);
-    if (signal && signal.aborted) throw new DOMException('anulat', 'AbortError');
-    // ---- de aici totul e sincron: nicio alta tigla nu se poate amesteca in starea GL
-    const n = c.n;
+    const zi = sat ? Math.min(z, cfg.sat.maxzoom) : 0, d = z - zi, ik = zi + '/' + (x >> d) + '/' + (y >> d);
+    const [tiles, img] = await Promise.all([Promise.all(jobs), sat ? sat(ik) : null]);
+    if (!tiles[4]) throw new Error('fara relief pentru tigla ' + z + '/' + x + '/' + y);
+    return { tiles, img, ik, d };
+  }
+  // Desenarea: sincrona pana la citirea pixelilor, ca nicio alta tigla sa nu se amestece in starea GL. Intoarce o promisiune.
+  function draw(style, z, x, y, data) {
+    if (lost) throw new Error('context WebGL pierdut');
+    const tiles = data.tiles, img = data.img, d = data.d, c = tiles[4], n = c.n;
     gl.activeTexture(gl.TEXTURE0); gl.bindTexture(gl.TEXTURE_2D, demTex);
     if (demSize !== n * 3) { gl.texImage2D(gl.TEXTURE_2D, 0, gl.R32F, n * 3, n * 3, 0, gl.RED, gl.FLOAT, null); demSize = n * 3; }
     for (let i = 0; i < 9; i++) {
@@ -305,7 +324,9 @@ function makeGround(cfg, dem) {
       gl.texSubImage2D(gl.TEXTURE_2D, 0, (dx + 1) * n, (dy + 1) * n, n, n, gl.RED, gl.FLOAT, t && t.n === n ? t.h : edgeFill(c, dx, dy));
     }
     gl.activeTexture(gl.TEXTURE1); gl.bindTexture(gl.TEXTURE_2D, imgTex);
-    if (img) gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, img);
+    if (img && imgKey !== data.ik) {            // tiglele vecine folosesc de obicei aceeasi imagine: o incarcam o singura data
+      gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, img); imgKey = data.ik;
+    }
     const lat = Math.atan(Math.sinh(Math.PI * (1 - 2 * (y + 0.5) / (1 << z)))), world = 40075016.686 * Math.cos(lat), k = 1 << d;
     gl.viewport(0, 0, N, N);
     gl.useProgram(prog); gl.bindVertexArray(vao);
@@ -319,9 +340,144 @@ function makeGround(cfg, dem) {
     gl.uniform1f(U.uExag, cfg.fx.shade || 1.6);
     gl.uniform1i(U.uStyle, style === 'sat' ? 1 : 0);
     gl.drawArrays(gl.TRIANGLES, 0, 3);
-    return cv.transferToImageBitmap ? cv.transferToImageBitmap() : createImageBitmap(cv);
+    return readBack();
   }
-  return { render, satPixels };
+  // Imaginea pleaca spre harta ca pixeli obisnuiti. Cititi pe loc (readPixels in memorie, sau transferToImageBitmap,
+  // pe care Safari il citeste inapoi cand harta il pune in textura), placa video se opreste pana termina, iar harta,
+  // care deseneaza pe aceeasi placa, asteapta dupa ea: de acolo veneau poticnelile la miscare. Asa ca pixelii sunt
+  // copiati intai intr-un buffer al placii video (nu asteapta nimeni) si luati de acolo cand placa spune ca e gata.
+  const packs = [];
+  function readBack() {
+    const flip = () => {                         // WebGL numara randurile de jos in sus
+      const out = new Uint8ClampedArray(px.length);
+      for (let r = 0; r < N; r++) out.set(px.subarray((N - 1 - r) * row, (N - r) * row), r * row);
+      return createImageBitmap(new ImageData(out, N, N));
+    };
+    let buf = packs.pop();
+    const fresh = !buf;
+    if (fresh) buf = gl.createBuffer();
+    gl.bindBuffer(gl.PIXEL_PACK_BUFFER, buf);
+    if (fresh) gl.bufferData(gl.PIXEL_PACK_BUFFER, px.length, gl.STREAM_READ);
+    gl.readPixels(0, 0, N, N, gl.RGBA, gl.UNSIGNED_BYTE, 0);
+    gl.bindBuffer(gl.PIXEL_PACK_BUFFER, null);
+    const sync = gl.fenceSync(gl.SYNC_GPU_COMMANDS_COMPLETE, 0);
+    gl.flush();
+    return new Promise((resolve, reject) => {
+      const t0 = Date.now();
+      const poll = () => {
+        try {
+          if (lost) throw new Error('context WebGL pierdut');
+          const s = sync ? gl.clientWaitSync(sync, 0, 0) : gl.CONDITION_SATISFIED;
+          if (s === gl.TIMEOUT_EXPIRED && Date.now() - t0 < 4000) { setTimeout(poll, 4); return; }
+          if (sync) gl.deleteSync(sync);
+          gl.bindBuffer(gl.PIXEL_PACK_BUFFER, buf);
+          gl.getBufferSubData(gl.PIXEL_PACK_BUFFER, 0, px);
+          gl.bindBuffer(gl.PIXEL_PACK_BUFFER, null);
+          packs.push(buf);
+          resolve(flip());
+        } catch (e) { reject(e); }
+      };
+      setTimeout(poll, 0);
+    });
+  }
+  function dispose() {                         // elibereaza contextul WebGL
+    lost = true;
+    const e = gl.getExtension('WEBGL_lose_context');
+    if (e) e.loseContext();
+  }
+  return { load, draw, dispose, isLost: () => lost };
+}
+
+// Cine deseneaza tiglele de sol. De preferat un worker: pagina nu mai sta dupa incarcarea reliefului in placa video
+// si dupa shader tocmai cand harta se misca. Fara worker (browser mai vechi) sau daca el cade, le deseneaza pagina,
+// ca inainte. In ambele cazuri harta primeste tiglele pe rand: una pe cadru cat se misca, trei cand sta.
+function groundService(map, cfg, dem, sat, N) {
+  let local = makeGround(cfg, dem, sat, N);   // si proba ca solul se poate desena aici (WebGL2, shaderul se compileaza)
+  if (!local) return null;
+  const stats = { worker: 'off', fromWorker: 0, fromPage: 0 };
+  const pending = new Map(), inbox = [];
+  let worker = null, nextId = 1, scheduled = false, initTimer = 0;
+  const aborted = () => new DOMException('anulat', 'AbortError');
+  const deliver = () => {
+    scheduled = false;
+    for (let k = map.isMoving() ? 1 : 3; k > 0 && inbox.length; k--) inbox.shift()();
+    if (inbox.length) schedule();
+  };
+  const schedule = () => {
+    if (scheduled) return;
+    scheduled = true;
+    if (document.hidden) setTimeout(deliver, 50); else requestAnimationFrame(deliver);
+  };
+  const drawHere = job => {                    // pe firul paginii
+    if (!local) { try { local = makeGround(cfg, dem, sat, N); } catch (e) { local = null; } }
+    if (!local) { job.done = true; job.reject(new Error('solul nu poate fi desenat')); return; }
+    const g = local;
+    g.load(job.z, job.x, job.y).then(data => {
+      if (job.done) return;
+      inbox.push(() => {
+        if (job.done) return;
+        job.done = true;
+        try { g.draw(job.style, job.z, job.x, job.y, data).then(job.resolve, job.reject); stats.fromPage++; }
+        catch (e) { job.reject(e); }
+      });
+      schedule();
+    }, e => { if (!job.done) { job.done = true; job.reject(e); } });
+  };
+  const die = why => {                         // workerul nu merge: tot ce astepta la el trece pe firul paginii
+    if (!worker) return;
+    clearTimeout(initTimer);
+    try { worker.terminate(); } catch (e) { /* era deja oprit */ }
+    worker = null; stats.worker = 'failed';
+    console.warn('solul se deseneaza pe firul paginii:', why);
+    const jobs = [...pending.values()];
+    pending.clear();
+    for (const job of jobs) drawHere(job);
+  };
+  try {
+    if (SELF_URL && typeof Worker !== 'undefined' && typeof OffscreenCanvas !== 'undefined') {
+      worker = new Worker(SELF_URL);
+      stats.worker = 'starting';
+      worker.onmessage = e => {
+        const m = e.data;
+        if (m.t === 'ready') {
+          clearTimeout(initTimer);
+          if (!m.ok) { die(m.err || 'fara WebGL2 in worker'); return; }
+          stats.worker = 'on';
+          if (local) { local.dispose(); local = null; }        // contextul din pagina nu mai e de folos
+        } else if (m.t === 'tile' && m.err) {
+          const job = pending.get(m.id);
+          if (job && pending.delete(m.id) && !job.done) { job.done = true; job.reject(new Error(m.err)); }
+        } else if (m.t === 'tile') {
+          inbox.push(() => {
+            const job = pending.get(m.id);
+            pending.delete(m.id);
+            if (worker) worker.postMessage({ t: 'more' });
+            if (job && !job.done) { job.done = true; stats.fromWorker++; job.resolve(m.bmp); }
+            else if (m.bmp.close) m.bmp.close();
+          });
+          schedule();
+        } else if (m.t === 'dead') die(m.err || 'context WebGL pierdut');
+      };
+      worker.onerror = e => { if (e && e.preventDefault) e.preventDefault(); die((e && e.message) || 'eroare in worker'); };
+      worker.postMessage({ t: 'init', cfg: { dem: cfg.dem, sat: cfg.sat, fx: cfg.fx }, N });
+      initTimer = setTimeout(() => { if (stats.worker === 'starting') die('nu a pornit la timp'); }, 8000);
+    }
+  } catch (e) { worker = null; stats.worker = 'off'; }
+
+  function render(style, z, x, y, signal) {
+    return new Promise((resolve, reject) => {
+      if (signal && signal.aborted) { reject(aborted()); return; }
+      const job = { id: nextId++, style, z, x, y, resolve, reject, done: false };
+      if (signal) signal.addEventListener('abort', () => {
+        if (job.done) return;
+        job.done = true; reject(aborted());
+        if (pending.delete(job.id) && worker) worker.postMessage({ t: 'abort', id: job.id });
+      }, { once: true });
+      if (worker) { pending.set(job.id, job); worker.postMessage({ t: 'tile', id: job.id, style, z, x, y }); }
+      else drawHere(job);
+    });
+  }
+  return { render, stats };
 }
 
 // ====================================================================================================
@@ -408,6 +564,8 @@ const BUSH = ['#86945a', '#798a50', '#8f9b62'];
 const TOWN = ['#5f9047', '#6b9c4f', '#588741', '#76a558'];   // copacii din parcuri si curti: un verde mai proaspat
 const ROAD_M = { motorway: 16, trunk: 14, primary: 12, secondary: 11, tertiary: 10, minor: 8, service: 5, track: 4, path: 2.5, rail: 6 };
 const EARTH = 2 * Math.PI * 6371008.8;        // circumferinta Pamantului, cum o socoteste MapLibre cand transforma metri
+const SLICE_MS = 6;                           // cat lucreaza recalcularea copacilor fara pauza
+const STALE = { stale: true };                // recalculare depasita de una mai noua
 const rgb = c => [1, 3, 5].map(i => parseInt(c.slice(i, i + 2), 16) / 255);
 const mercX = lon => (lon + 180) / 360, mercY = lat => (1 - Math.asinh(Math.tan(lat * RAD)) / Math.PI) / 2;
 
@@ -551,18 +709,17 @@ function makeTrees(map, cfg, getRoute, ids, satPixels, dem) {
   };
   map.addLayer(layer);
 
-  function shadows(pts) {                      // o elipsa turtita langa fiecare copac, in partea opusa soarelui
-    const out = [];
-    for (const t of pts) {
-      const ring = [], d = t.H * 0.40;
+  const r7 = v => Math.round(v * 1e7) / 1e7;   // ~1 cm: destul pentru o umbra, iar datele trimise hartii sunt de doua ori mai scurte
+  function shadows(out, pts, from, to) {       // o elipsa turtita langa fiecare copac, in partea opusa soarelui
+    for (let k = from; k < to; k++) {
+      const t = pts[k], ring = [], d = t.H * 0.40;
       for (let i = 0; i < 8; i++) {
         const a = i * Math.PI / 4, u = Math.cos(a) * t.R * 1.45 + d, v = Math.sin(a) * t.R * 0.95;
-        ring.push([(t.x + sx * u - sy * v) / kx, (t.y + sy * u + sx * v) / ky]);
+        ring.push([r7((t.x + sx * u - sy * v) / kx), r7((t.y + sy * u + sx * v) / ky)]);
       }
       ring.push(ring[0]);
       out.push({ type: 'Feature', properties: {}, geometry: { type: 'Polygon', coordinates: [ring] } });
     }
-    return out;
   }
 
   async function update() {
@@ -580,6 +737,15 @@ function makeTrees(map, cfg, getRoute, ids, satPixels, dem) {
     if (k2 === key) return;
     key = k2;
     const my = ++seq, t0 = performance.now();
+    // Lucram in felii scurte, cu pauze intre ele, ca pagina sa raspunda imediat la o atingere; cat harta se misca,
+    // stam pe loc. Daca intre timp a pornit o recalculare mai noua, ramane ea.
+    let slice = t0, work = 0;
+    const due = () => performance.now() - slice > SLICE_MS;
+    const breathe = async () => {
+      work += performance.now() - slice;
+      do { await new Promise(r => setTimeout(r, map.isMoving() ? 120 : 0)); if (my !== seq) throw STALE; } while (map.isMoving());
+      slice = performance.now();
+    };
 
     // --- masca zonei: trei grile de octeti (un pixel = res metri), umplute aici linie cu linie. Canvasul 2D e prea
     //     lent cand sunt zeci de mii de cladiri.
@@ -640,23 +806,28 @@ function makeTrees(map, cfg, getRoute, ids, satPixels, dem) {
     const q = layer => map.querySourceFeatures('omt', { sourceLayer: layer });
     const polysOf = (f, fn) => { const t = f.geometry.type, c = f.geometry.coordinates; if (t === 'Polygon') fn(c); else if (t === 'MultiPolygon') c.forEach(fn); };
     const linesOf = (f, fn) => { const t = f.geometry.type, c = f.geometry.coordinates; if (t === 'LineString') fn(c); else if (t === 'MultiLineString') c.forEach(fn); };
-    const paint = (features, buf, val) => { for (const f of features) polysOf(f, poly => fillPoly(poly, buf, val)); };
-    const land = q('landcover'), use = q('landuse');
+    const paint = async (features, buf, val) => {
+      for (const f of features) { polysOf(f, poly => fillPoly(poly, buf, val)); if (due()) await breathe(); }
+    };
+    // toate datele hartii se citesc aici, inainte de prima pauza: masca vine dintr-o singura stare a hartii
+    const land = q('landcover'), use = q('landuse'), water = q('water'), bldg = q('building'), roads = q('transportation');
     const grassOf = list => land.filter(f => f.properties.class === 'grass' && list.includes(f.properties.subclass));
-    paint(use.filter(f => LIVED.includes(f.properties.class)), livedM, 1);
-    paint(grassOf(['scrub', 'heath']), osmM, 1);
-    paint(grassOf(GREEN_COVER), osmM, 2);
-    paint(use.filter(f => GREEN_USE.includes(f.properties.class) && f.properties.class !== 'pitch'), osmM, 2);
-    paint(land.filter(f => f.properties.class === 'wood'), osmM, 3);
-    paint(q('water'), blockM, 2);
-    paint(use.filter(f => f.properties.class === 'pitch'), blockM, 2);            // pe terenul de sport nu cresc copaci
-    paint(q('building'), blockM, 3);
-    for (const f of q('transportation')) {       // drumul propriu-zis si, la cele late, loc pentru o coroana mare (potecile trec pe sub copaci)
+    await paint(use.filter(f => LIVED.includes(f.properties.class)), livedM, 1);
+    await paint(grassOf(['scrub', 'heath']), osmM, 1);
+    await paint(grassOf(GREEN_COVER), osmM, 2);
+    await paint(use.filter(f => GREEN_USE.includes(f.properties.class) && f.properties.class !== 'pitch'), osmM, 2);
+    await paint(land.filter(f => f.properties.class === 'wood'), osmM, 3);
+    await paint(water, blockM, 2);
+    await paint(use.filter(f => f.properties.class === 'pitch'), blockM, 2);      // pe terenul de sport nu cresc copaci
+    await paint(bldg, blockM, 3);
+    for (const f of roads) {                     // drumul propriu-zis si, la cele late, loc pentru o coroana mare (potecile trec pe sub copaci)
       const w = ROAD_M[f.properties.class];
       if (w) linesOf(f, l => thick(l, (w + (w > 4.5 ? 9 : 2)) / 2 / res, 1, (w + (w > 4.5 ? 3 : 2)) / 2 / res, 2));
+      if (due()) await breathe();
     }
     const route = getRoute() || [];
     if (route.length > 1) thick(route, T.routeClear / res, 2, T.routeClear / res, 2);
+    if (due()) await breathe();
     // cat de "oras" e un loc: cat din suprafata din jur e ocupata de cladiri (grila de ~24 m, citita cu vecinii ei)
     const cs = Math.max(2, Math.round(24 / res)), gw = Math.ceil(W / cs), built = new Float32Array(gw * gw), per = 4 / (cs * cs);
     for (let py = 0; py < W; py += 2)
@@ -688,8 +859,10 @@ function makeTrees(map, cfg, getRoute, ids, satPixels, dem) {
     const ey0 = Math.floor(mercY((cy + R + far) / ky) * ne), ey1 = Math.floor(mercY((cy - R - far) / ky) * ne), ew = ex1 - ex0 + 1;
     const demJobs = [];
     for (let y = ey0; y <= ey1; y++) for (let x = ex0; x <= ex1; x++) demJobs.push(dem ? dem(ze, x, y) : null);
+    work += performance.now() - slice;
     const [dt] = await Promise.all([Promise.all(demJobs), Promise.all(jobs)]);
     if (my !== seq) return;                    // intre timp harta s-a mutat: lasam actualizarea mai noua
+    slice = performance.now();
 
     const ns = 1 << zs;
     const satAt = (x, y) => {                  // [vegetatie, padure] sau null daca nu avem imagine acolo
@@ -726,7 +899,7 @@ function makeTrees(map, cfg, getRoute, ids, satPixels, dem) {
     };
 
     let pts = [];
-    for (let gi = Math.floor((cx - R) / S); gi <= Math.ceil((cx + R) / S); gi++)
+    for (let gi = Math.floor((cx - R) / S); gi <= Math.ceil((cx + R) / S); gi++) {
       for (let gj = Math.floor((cy - R) / S); gj <= Math.ceil((cy + R) / S); gj++) {
         // un loc in celula; daca pica pe o cladire sau pe drum, inca doua incercari (in oras, printre case, conteaza)
         let x = 0, y = 0, mpx = 0, mpy = 0, mi = 0, blk = 3, tw = 0;
@@ -754,12 +927,16 @@ function makeTrees(map, cfg, getRoute, ids, satPixels, dem) {
         if (kind < 0 || (soft && town !== 2)) continue;
         pts.push({ x, y, kind, gi, gj, keep: ihash(gi, gj, 7), town });
       }
+      if (due()) await breathe();
+    }
     if (pts.length > T.max) { const keep = T.max / pts.length; pts = pts.filter(t => t.keep < keep); }   // rarim uniform, nu taiem o zona
 
     // --- fiecare copac: marime, culoare, altitudinea solului de sub el si cat soare primeste
     const lat0 = cy / ky, X0 = mercX(cx / kx), Y0 = mercY(lat0), S0 = EARTH * Math.cos(lat0 * RAD), ex = cfg.dem.exaggeration || 1;
     const out = [[], []], placed = [];
+    let cnt = 0;
     for (const t of pts) {
+      if ((++cnt & 63) === 0 && due()) await breathe();
       const h = elevAt(t.x, t.y);
       if (h !== h) continue;                   // fara relief sub el, copacul ar pluti: il lasam deoparte
       const gx = elevAt(t.x + 15, t.y) - elevAt(t.x - 15, t.y), gy = elevAt(t.x, t.y + 15) - elevAt(t.x, t.y - 15);
@@ -775,13 +952,18 @@ function makeTrees(map, cfg, getRoute, ids, satPixels, dem) {
         t.R, t.H, sunAt(t.x, t.y, h), 0, col[0] * tone, col[1] * tone, col[2] * tone);
       placed.push(t);
     }
-    src.setData({ type: 'FeatureCollection', features: shadows(placed) });
+    const feats = [];
+    for (let i = 0; i < placed.length; i += 512) { shadows(feats, placed, i, Math.min(placed.length, i + 512)); if (due()) await breathe(); }
+    // ---- copacii si umbrele lor se schimba impreuna, intr-un singur pas
+    src.setData({ type: 'FeatureCollection', features: feats });
     sets[0].data = new Float32Array(out[0]); sets[1].data = new Float32Array(out[1]);
     anchor = [X0, Y0, S0]; dirty = true;
-    fx.treeCount = placed.length; fx.zone = { R: Math.round(R), dist: Math.round(dist), ms: Math.round(performance.now() - t0) };
+    work += performance.now() - slice;
+    // ms = cat a lucrat pagina, adunat din felii; wall = cat a durat cu tot cu pauze
+    fx.treeCount = placed.length; fx.zone = { R: Math.round(R), dist: Math.round(dist), ms: Math.round(work), wall: Math.round(performance.now() - t0) };
     map.triggerRepaint();
   }
-  const safe = () => { update().catch(e => console.warn('copacii nu s-au putut actualiza:', e)); };
+  const safe = () => { update().catch(e => { if (e !== STALE) console.warn('copacii nu s-au putut actualiza:', e); }); };
   const fx = { treeCount: 0, zone: null, setEnabled(on) { enabled = on; if (on) safe(); else map.triggerRepaint(); }, refresh() { key = ''; safe(); } };
   map.on('idle', safe);
   return fx;
@@ -846,6 +1028,42 @@ function makePost(cfg) {
 // ====================================================================================================
 // Legarea de harta
 // ====================================================================================================
+if (IN_WORKER) {
+  // Acelasi fisier, incarcat ca worker: primeste cereri de tigle de sol, le deseneaza si trimite inapoi imaginile.
+  // Deseneaza doar cat are "credit" (cel mult 3 imagini pe care harta nu le-a luat inca): asa nu tine placa video
+  // ocupata cu tigle pe care harta oricum le primeste una pe cadru.
+  let ground = null, credits = 3, busy = false;
+  const jobs = new Map(), ready = [];
+  const text = e => String((e && e.message) || e);
+  const pump = async () => {                   // cate una, in ordinea in care le-au sosit datele
+    if (busy) return;
+    busy = true;
+    while (credits > 0 && ready.length) {
+      const j = ready.shift();
+      if (!jobs.delete(j.id)) continue;         // anulata intre timp
+      credits--;
+      try {
+        const bmp = await ground.draw(j.style, j.z, j.x, j.y, j.data);
+        self.postMessage({ t: 'tile', id: j.id, bmp }, [bmp]);
+      } catch (e) { credits++; self.postMessage({ t: ground.isLost() ? 'dead' : 'tile', id: j.id, err: text(e) }); }
+    }
+    busy = false;
+  };
+  self.onmessage = e => {
+    const m = e.data;
+    if (m.t === 'init') {
+      try { ground = makeGround(m.cfg, makeDem(m.cfg.dem), makeSat(m.cfg).sat, m.N); self.postMessage({ t: 'ready', ok: !!ground }); }
+      catch (err) { ground = null; self.postMessage({ t: 'ready', ok: false, err: text(err) }); }
+    } else if (m.t === 'tile' && ground) {
+      jobs.set(m.id, m);
+      ground.load(m.z, m.x, m.y).then(data => { if (jobs.has(m.id)) { m.data = data; ready.push(m); pump(); } },
+        err => { if (jobs.delete(m.id)) self.postMessage({ t: 'tile', id: m.id, err: text(err) }); });
+    } else if (m.t === 'abort') jobs.delete(m.id);
+    else if (m.t === 'more') { credits++; pump(); }
+  };
+  return;
+}
+
 let protocolFor = null;                       // protocolul de tigle e global; il legam de harta curenta
 
 window.MapFX = {
@@ -853,10 +1071,10 @@ window.MapFX = {
     const ids = [], fx = { ground: false, vector: false, mode: 'osm', trees: null, post: null };
     const vis = (id, on) => { if (map.getLayer(id)) map.setLayoutProperty(id, 'visibility', on ? 'visible' : 'none'); };
     let ground = null;
-    const dem = makeDem(cfg.dem);
+    const dem = makeDem(cfg.dem), sats = makeSat(cfg);
 
     try {                                       // 1. solul
-      ground = makeGround(cfg, dem);
+      ground = groundService(map, cfg, dem, sats.sat, cfg.fx.tilePx || (window.devicePixelRatio > 1.4 ? 1024 : 512));
       if (ground) {
         if (!protocolFor) maplibregl.addProtocol('fxground', (params, abort) => protocolFor(params, abort));
         protocolFor = async (params, abort) => {
@@ -871,14 +1089,14 @@ window.MapFX = {
           map.addLayer({ id: 'fx-ground-' + style, type: 'raster', source: 'fx-ground-' + style, layout: { visibility: 'none' },
             paint: { 'raster-fade-duration': 0 } }, 'a-ground');
         }
-        fx.ground = true;
+        fx.ground = true; fx.stats = ground.stats;
       }
     } catch (e) { console.warn('solul cu shader nu porneste:', e); }
 
     if (cfg.vector && cfg.vector.url) {         // 2-3. detalii vectoriale si copaci
       try {
         addVector(map, cfg, ids);
-        fx.trees = makeTrees(map, cfg, opt.route, ids, ground && ground.satPixels, dem);
+        fx.trees = makeTrees(map, cfg, opt.route, ids, ground && sats.satPixels, dem);
         fx.vector = true;
       } catch (e) { console.warn('detaliile vectoriale nu pornesc:', e); }
     }

@@ -210,6 +210,12 @@ python drone_node.py --source picam --base-host <IP laptop> --mav /dev/serial0 -
 - Aplicația de tabletă (`tablet/`), în Expo Go pe un simulator de iPad (iOS 27), în picioare și culcat:
   panourile din Liquid Glass peste harta 3D, filele, selecția marker ↔ card în ambele sensuri, confirmarea
   unei alerte, meniul de fundaluri, „Station Not Found” cu stația oprită și reconectarea când pornește.
+- Mișcarea hărții pe fundalul cu copaci (Terrain), în Safari pe un simulator de iPad (iOS 27, 2360×1376):
+  aceeași secvență de 13 mutări, rotiri și zoom-uri, înainte și după optimizarea din `map_fx.js`. Înainte:
+  circa 40 de cadre de peste 100 ms pe secvență, multe de o jumătate de secundă. După: niciun cadru peste
+  50 ms, cel mai lung 26–41 ms. Capturile hărții din aceleași unghiuri (Terrain și Satellite) au ieșit la fel
+  pixel cu pixel, în afara liniei animate a dronei cu trusa. A fost rulată și calea de rezervă, în care solul
+  e desenat de pagină (fără worker, cu worker care nu pornește, cu worker care cade pe parcurs).
 
 ## Ce nu a fost testat
 
@@ -223,6 +229,8 @@ python drone_node.py --source picam --base-host <IP laptop> --mav /dev/serial0 -
 - Camera Pi (`--source picam`) nu a fost rulată.
 - Aplicația de tabletă pe un iPad real (doar pe simulator): Expo Go din App Store, rețeaua Wi‑Fi a sălii
   și cum se citește sticla pe ecranul adevărat rămân de probat înainte de demo.
+- Viteza hărții nu a fost măsurată pe un iPad real: cifrele de mai sus sunt din simulator, iar pe tabletă
+  mișcarea a fost doar privită.
 - Pagina pe un iPad real, în Safari pe Mac, în Firefox, pe telefon ori pe un calculator fără placă grafică
   (pe simulatorul de iPad a mers). Harta cere internet pentru tigle: fără conexiune rămân panoul de alerte
   și lista de drone.
