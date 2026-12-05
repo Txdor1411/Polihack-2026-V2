@@ -1,8 +1,11 @@
 """Teste pentru deciziile operatorului din statia de baza (fara retea, fara harta).   python -m unittest"""
+import json
+import os
+import tempfile
 import unittest
 
 import base_station
-from link import FLAG_GPS, MSG_FALLEN, MSG_STATUS, Packet
+from link import FLAG_CAMERA_TEST, FLAG_GPS, MSG_ARM_UP, MSG_FALLEN, MSG_STATUS, Packet
 
 
 class AlertActions(unittest.TestCase):
@@ -58,5 +61,108 @@ class AlertActions(unittest.TestCase):
         self.assertFalse(self.act("explode"))
 
 
+class LaptopLocation(unittest.TestCase):
+    """Camera de test nu trimite pozitie: statia ii poate da locul laptopului, spus de operator."""
+
+    def setUp(self):
+        base_station.STATE.update(alerts=[], drones={}, raw=[])
+        base_station.clear_here()
+        self.addCleanup(base_station.clear_here)
+
+    def camera(self, kind=MSG_STATUS, **kw):
+        base_station.handle_packet(Packet(kind, 240, 1, FLAG_CAMERA_TEST, **kw).pack())
+
+    def test_without_a_location_the_camera_has_no_position(self):
+        self.camera(MSG_ARM_UP, track_id=3, conf_pct=88)
+        a = base_station.STATE["alerts"][0]
+        self.assertEqual((a["lat"], a["lon"], a["here"], a["acc"]), (0, 0, "", None))
+
+    def test_camera_and_its_new_alerts_take_the_laptop_location(self):
+        self.camera(MSG_ARM_UP, track_id=3, conf_pct=88)                         # inainte: ramane fara pozitie
+        self.assertTrue(base_station.set_here(46.7712, 23.6236, 31.6))
+        self.camera()
+        self.camera(MSG_ARM_UP, track_id=4, conf_pct=91)
+        d = base_station.STATE["drones"][240]
+        new, old = base_station.STATE["alerts"]
+        self.assertEqual((d["lat"], d["lon"], d["here"]), (46.7712, 23.6236, "browser"))
+        self.assertEqual((new["lat"], new["lon"], new["here"], new["acc"]), (46.7712, 23.6236, "browser", 32))
+        self.assertFalse(new["gps"])                                             # nu e o pozitie masurata de drona
+        self.assertEqual((old["lat"], old["lon"], old["here"]), (0, 0, ""))
+        base_station.clear_here()
+        self.camera()
+        self.assertEqual(base_station.STATE["drones"][240]["lat"], 0)
+
+    def test_drones_and_sources_with_their_own_position_keep_it(self):
+        base_station.set_here(46.7712, 23.6236, src="typed")
+        base_station.handle_packet(Packet(MSG_STATUS, 2, 1, 0).pack())           # o drona fara pozitie ramane fara
+        self.camera(lat=46.5, lon=23.5)
+        self.assertEqual((base_station.STATE["drones"][2]["lat"], base_station.STATE["drones"][2]["here"]), (0, ""))
+        self.assertEqual((base_station.STATE["drones"][240]["lat"], base_station.STATE["drones"][240]["here"]), (46.5, ""))
+
+    def test_rejects_what_is_not_a_position(self):
+        for lat, lon in ((None, None), ("x", 1), (0, 0), (91, 10), (10, 181), (float("nan"), 10), (float("inf"), 10)):
+            self.assertFalse(base_station.set_here(lat, lon), (lat, lon))
+        self.assertIsNone(base_station.HERE)
+        self.assertTrue(base_station.set_here("46.7712", "23.6236", float("inf")))   # precizie necunoscuta
+        self.assertIsNone(base_station.HERE["acc"])
+
+    def test_a_test_camera_is_never_the_kit_drone(self):
+        base_station.set_here(46.7712, 23.6236)
+        self.camera(MSG_ARM_UP, track_id=3, conf_pct=88)
+        base_station.handle_packet(Packet(MSG_STATUS, 2, 1, FLAG_GPS, lat=46.771, lon=23.623, battery_pct=70).pack())
+        aid = base_station.STATE["alerts"][0]["id"]
+        self.assertTrue(base_station.alert_action(aid, "confirm"))
+        self.assertFalse(base_station.alert_action(aid, "kit", 240))
+        self.assertTrue(base_station.alert_action(aid, "kit", 2))
+
+
 if __name__ == "__main__":
     unittest.main()
+
+
+class DrawnRoute(unittest.TestCase):
+    """Traseul desenat in pagina se salveaza separat si nu atinge fisierul de traseu al proiectului."""
+
+    def setUp(self):
+        self.dir = tempfile.TemporaryDirectory()
+        self.addCleanup(self.dir.cleanup)
+        self.original = os.path.join(self.dir.name, "route.geojson")
+        with open(self.original, "w") as f:
+            json.dump({"type": "FeatureCollection", "features": [{"type": "Feature", "properties": {"role": "route"},
+                       "geometry": {"type": "LineString", "coordinates": [[23.0, 46.0], [23.2, 46.2]]}}]}, f)
+        self.keep = (base_station.DRAWN_PATH, base_station.ROUTE_ORIGINAL, base_station.ROUTE_BYTES,
+                     base_station.ROUTE_CENTER, base_station.ROUTE_DRAWN)
+        base_station.DRAWN_PATH = os.path.join(self.dir.name, "route.drawn.geojson")
+        base_station.ROUTE_ORIGINAL = self.original
+        base_station.load_route(self.original)
+        self.addCleanup(self.restore)
+
+    def restore(self):
+        (base_station.DRAWN_PATH, base_station.ROUTE_ORIGINAL, base_station.ROUTE_BYTES,
+         base_station.ROUTE_CENTER, base_station.ROUTE_DRAWN) = self.keep
+
+    def test_save_then_reset(self):
+        before = open(self.original, "rb").read()
+        rev = base_station.ROUTE_REV
+        self.assertTrue(base_station.save_route([[23.6, 46.77], [23.61, 46.771], [23.62, 46.77]]))
+        g = json.loads(base_station.ROUTE_BYTES)
+        self.assertEqual([f["properties"]["name"] for f in g["features"]], ["Drawn route", "Start", "Finish"])
+        self.assertAlmostEqual(base_station.ROUTE_CENTER[0], 23.61)
+        self.assertTrue(base_station.ROUTE_DRAWN)
+        self.assertEqual(base_station.ROUTE_REV, rev + 1)
+        self.assertEqual(open(self.original, "rb").read(), before)               # fisierul proiectului ramane neatins
+        self.assertTrue(base_station.reset_route())
+        self.assertFalse(os.path.exists(base_station.DRAWN_PATH))
+        self.assertEqual(base_station.ROUTE_BYTES, before)
+        self.assertFalse(base_station.ROUTE_DRAWN)
+
+    def test_a_loop_gets_one_start_finish_point(self):
+        self.assertTrue(base_station.save_route([[23.6, 46.77], [23.61, 46.771], [23.6001, 46.7701]]))
+        names = [f["properties"]["name"] for f in json.loads(base_station.ROUTE_BYTES)["features"]]
+        self.assertEqual(names, ["Drawn route", "Start / Finish"])
+
+    def test_rejects_what_is_not_a_route(self):
+        for coords in ([], [[23.6, 46.77]], [[23.6, 46.77], [200, 46]], [[23.6, 46.77], ["x", 1]], "abc", [[1], [2]],
+                       [[23.6, 46.77], [float("nan"), 46]]):
+            self.assertFalse(base_station.save_route(coords), coords)
+        self.assertFalse(os.path.exists(base_station.DRAWN_PATH))

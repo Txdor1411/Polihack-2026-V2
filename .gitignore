@@ -2,3 +2,5 @@
 __pycache__/
 *.pt
 *.wav
+route.drawn.geojson
+route.drawn.geojson.tmp

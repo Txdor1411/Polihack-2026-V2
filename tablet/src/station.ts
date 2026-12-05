@@ -12,6 +12,8 @@ export type Alert = {
   lat: number;
   lon: number;
   gps: boolean;
+  here?: string; // pozitia e locul laptopului statiei (camera de test): "browser" sau "typed"; "" = pozitia din pachet
+  acc?: number | null; // cat de precis e acel loc, in metri
   sim: boolean;
   dist: number;
   bearing: number;
@@ -30,6 +32,7 @@ export type Drone = {
   lon: number;
   battery: number; // 255 = necunoscut
   gps: boolean;
+  here?: string;
   sim: boolean;
   seen: number;
 };
@@ -71,6 +74,7 @@ export const isOpen = (a: Alert) => a.status === 'review' || a.status === 'confi
 export const alertName = (a: Alert) => NAMES[a.kind] || 'Alert';
 // O alerta, recunoscuta si dupa o repornire a statiei (numerele ei o iau atunci de la 1).
 export const alertKey = (a: Alert) => a.id + ':' + a.time;
+export const accText = (m: number) => (m < 1000 ? m + ' m' : (m / 1000).toFixed(1) + ' km');
 
 export function meters(a: Pos, b: Pos) {
   const k = Math.PI / 180;
@@ -93,11 +97,12 @@ export function etaText(m: number, kitSpeed: number) {
 }
 
 // Drona propusa pentru trusa: cea mai apropiata drona activa cu pozitie, de preferat alta decat cea care a semnalat.
+// O camera de test nu e drona: nu duce trusa.
 export function kitPick(s: StationState, a: Alert) {
   if (!hasPos(a)) return null;
   let best: { d: Drone; m: number; other: boolean } | null = null;
   for (const d of Object.values(s.drones)) {
-    if (lost(s, d) || !hasPos(d)) continue;
+    if (d.camera_test || lost(s, d) || !hasPos(d)) continue;
     const m = meters(d, a);
     const other = d.id !== a.drone;
     if (!best || (other && !best.other) || (other === best.other && m < best.m)) best = { d, m, other };
