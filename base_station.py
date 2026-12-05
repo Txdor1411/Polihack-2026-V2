@@ -420,9 +420,8 @@ pre{margin:4px 0 2px;padding:8px 10px;border-radius:12px;background:var(--card);
 @keyframes ping{from{transform:scale(1);opacity:.9}to{transform:scale(2.3);opacity:0}}
 .mk.sel i{transform:scale(1.1);box-shadow:0 4px 12px rgba(0,0,0,.45),0 0 0 3px #0a1a2f,0 0 0 7px var(--accent)}
 .mk.pt{cursor:default}.mk.pt i{width:13px;height:13px;background:#fff;border:3px solid #1f2421;box-shadow:0 2px 5px rgba(0,0,0,.4)}
-.mk.pt.access i{border-color:#215d3f;border-radius:3px}.mk.pt.sector i{display:none}
 .mk.pt span{left:20px;top:50%;transform:translateY(-50%);padding:3px 9px;font-size:12px}
-.mk.pt.sector span{left:50%;transform:translate(-50%,-50%)}.mk.pt.flip span{left:auto;right:20px}
+.mk.pt.flip span{left:auto;right:20px}
 /* --- bara de file (doar pe ecrane inguste) --- */
 #tabs{display:none;position:fixed;z-index:5;left:50%;bottom:16px;transform:translateX(-50%);gap:4px;padding:6px;border-radius:36px}
 /* fila aleasa: o lentila de sticla care aluneca de la o fila la alta (--tab = 0, 1, 2) */
@@ -438,6 +437,7 @@ pre{margin:4px 0 2px;padding:8px 10px;border-radius:12px;background:var(--card);
  .tiles{grid-template-columns:repeat(4,minmax(0,1fr))}
 }
 @media (min-width:960px){
+ #video{transform:translateX(var(--camera-shift,0px))}
  body.fleet-off #fleet,body.alerts-off #alerts,body:not(.fleet-off) #open-fleet,body:not(.alerts-off) #open-alerts{display:none}
 }
 @media (max-width:959px){
@@ -581,9 +581,12 @@ window.station={
  fit(){fitRoute();},
  north(){if(map)camTo({bearing:0},600);},
  // loc liber in jurul hartii (px), marginea de jos a camerei (cand aplicatia are un panou jos) si cat coboara notele
- insets(t,r,b,l,pad,notes){const st=document.documentElement.style;[['t',t],['r',r],['b',b],['l',l],['n',notes]].forEach(x=>st.setProperty('--emb-'+x[0],Math.max(0,x[1]||0)+'px'));
+ insets(t,r,b,l,pad,notes,alertBottom,edge){const st=document.documentElement.style,stage=$('stage'),before=stage.getBoundingClientRect();
+  [['t',t],['r',r],['b',b],['l',l],['n',notes]].forEach(x=>st.setProperty('--emb-'+x[0],Math.max(0,x[1]||0)+'px'));
+  nativeAlertBounds=alertBottom>0?{bottom:alertBottom,edge}:null;placeCamera();
   const was=embPad;embPad=Math.max(0,Math.round(pad||0));if(!map)return;
-  if(was!==embPad)syncPad();else if(!userMoved&&routeCoords.length)fitRoute(450);}
+  const after=stage.getBoundingClientRect();
+  if(was!==embPad)syncPad();else if(!userMoved&&routeCoords.length&&(before.width!==after.width||before.height!==after.height))fitRoute(450);}
 };
 
 // ---------- panouri ----------
@@ -595,6 +598,16 @@ function setTab(t){document.body.dataset.tab=t;$('tabs').style.setProperty('--ta
 // Pe ecran ingust harta ramane pe tot ecranul, sub panoul de sticla. Marginea de jos a camerei (padding) tine "centrul" hartii
 // in zona care se vede deasupra panoului, exact unde era cand harta se oprea la marginea lui.
 const narrow=matchMedia('(max-width:959px)');
+let nativeAlertBounds=null;
+function placeCamera(){
+ const video=$('video'),stage=$('stage').getBoundingClientRect();
+ const alerts=embed?nativeAlertBounds:$('alerts').getBoundingClientRect();
+ const belowPanel=!narrow.matches&&alerts&&video.getBoundingClientRect().top>=alerts.bottom+16;
+ const right=belowPanel?(embed?innerWidth-alerts.edge:alerts.right):stage.right;
+ video.style.setProperty('--camera-shift',Math.max(0,right-stage.right)+'px');
+}
+const cameraLayout=new ResizeObserver(placeCamera);
+['stage','alerts','video'].forEach(id=>cameraLayout.observe($(id)));
 function syncPad(){if(!map)return;const mr=map.getContainer().getBoundingClientRect(),fr=$('stage').getBoundingClientRect();
  const b=embed?embPad:(narrow.matches&&document.body.dataset.tab!=='map'?Math.max(0,Math.round(mr.bottom-fr.bottom-42)):0);
  if((map.getPadding().bottom||0)===b)return;
@@ -637,16 +650,15 @@ function initMap(){
    canvasContextAttributes:{antialias:true}});   // margini netede la copaci si cladiri
  }catch(e){mapFail("This browser can't draw the map (WebGL). Alerts still work in the panel.");return;}
  // Controalele MapLibre stau in zona libera dintre panouri, nu in colturile hartii (acolo ar ajunge sub panouri).
- // Atribuirea porneste desfacuta si se strange intr-un buton "i" la prima miscare a hartii; un click o desface la loc.
  note('Loading the Map','Drones and alerts already update in the panels.');
  syncPad();
  const slot=(c,id)=>$(id).appendChild(c.onAdd(map));
  slot(new maplibregl.NavigationControl({showZoom:false,visualizePitch:true}),'mapctl');
  slot(new maplibregl.ScaleControl({maxWidth:110,unit:'metric'}),'s-foot');
- slot(new maplibregl.AttributionControl({compact:true}),'s-foot');
- // atribuirea sta desfacuta la inceput, apoi se strange la butonul "i" (ca la primul drag), ca sa nu acopere harta
- map.once('load',()=>setTimeout(()=>{const a=document.querySelector('#s-foot .maplibregl-ctrl-attrib');
-  if(a&&a.classList.contains('maplibregl-compact')&&!a.matches(':hover,:focus-within')){a.classList.remove('maplibregl-compact-show');a.removeAttribute('open');}},8000));
+ const attribution=slot(new maplibregl.AttributionControl({compact:true}),'s-foot');
+ attribution.classList.add('maplibregl-compact');
+ attribution.classList.remove('maplibregl-compact-show');
+ attribution.open=false;
  const manualMove=()=>{userMoved=true;focusPending=false;camAnim++;};
  map.on('dragstart',manualMove);map.on('wheel',manualMove);
  map.on('error',e=>{if(e&&e.sourceId&&String(e.sourceId).startsWith('dem'))probeDem();});
@@ -734,7 +746,7 @@ function fitCoords(C,ms,isRoute){if(!map||!C||!C.length)return;const dur=reduce?
  const mr={top:m0.top+(tp.top||0),bottom:m0.bottom-(tp.bottom||0),left:m0.left+(tp.left||0),right:m0.right-(tp.right||0)},W0=mr.right-mr.left,H0=mr.bottom-mr.top;
  const pad={t:fr.top-mr.top+Math.min(70,H0*.12),b:mr.bottom-fr.bottom+Math.min(100,H0*.16),l:fr.left-mr.left+50,r:mr.right-fr.right+80};
  // caseta video sta peste harta: traseul se incadreaza pe langa ea, pe latura unde pierde mai putin loc
- const v=$('video');if(v&&v.offsetWidth){const vr=v.getBoundingClientRect(),g=16;
+ const v=$('video'),vr=v.getBoundingClientRect();if(v.offsetWidth&&vr.left<fr.right){const g=16;
   if(vr.height/fr.height<=vr.width/fr.width){if(vr.top+vr.height/2<fr.top+fr.height/2)pad.t=Math.max(pad.t,vr.bottom-mr.top+g);else pad.b=Math.max(pad.b,mr.bottom-vr.top+g);}
   else if(vr.left+vr.width/2<fr.left+fr.width/2)pad.l=Math.max(pad.l,vr.right-mr.left+g);else pad.r=Math.max(pad.r,mr.right-vr.left+g);}
  if(!is3d){const b=new maplibregl.LngLatBounds();C.forEach(c=>b.extend(c));
@@ -771,8 +783,8 @@ function fitCoords(C,ms,isRoute){if(!map||!C||!C.length)return;const dur=reduce?
   elevation:hn?h-u*cp:undefined},dur);}
 
 // ---------- traseu (GeoJSON, coordonate [lon, lat]) ----------
-function label(lonlat,cls,text){const el=document.createElement('div');
- el.innerHTML='<div class="mk pt '+cls+'"><i></i><span></span></div>';el.querySelector('span').textContent=text;
+function label(lonlat,text){const el=document.createElement('div');
+ el.innerHTML='<div class="mk pt"><i></i><span></span></div>';el.querySelector('span').textContent=text;
  new maplibregl.Marker({element:el,anchor:'center',opacityWhenCovered:'0.7'}).setLngLat(lonlat).addTo(map);}
 function lineKm(c){let m=0;for(let i=1;i<c.length;i++){const a=c[i-1],b=c[i],k=Math.PI/180,
   x=(b[0]-a[0])*k*Math.cos((a[1]+b[1])/2*k),y=(b[1]-a[1])*k;m+=Math.hypot(x,y)*6371000;}
@@ -789,9 +801,8 @@ async function loadRoute(){let g;
  map.addLayer({id:'route-line',type:'line',source:'route',filter:isRoute,layout:round,paint:{'line-color':'#e8692b','line-width':4.5}},'a-top');
  if(main){const b=new maplibregl.LngLatBounds();main.geometry.coordinates.forEach(c=>b.extend(c));routeBounds=b;routeCoords=main.geometry.coordinates;
   $('bfit').disabled=false;}
- g.features.forEach(f=>{const p=f.properties||{},c=f.geometry.coordinates;
-  if(f.geometry.type==='Point')label(c,p.role==='access'?'access':'',p.name||'');
-  else if(p.role==='no_volunteers'){const n=p.name||'No-volunteer sector';label(c[Math.floor(c.length/2)],'sector',n);}});
+ g.features.forEach(f=>{if(f.geometry.type==='Point'&&!['access','no_volunteers'].includes(role(f)))
+  label(f.geometry.coordinates,f.properties?.name||'');});
  if(fx&&fx.trees)fx.trees.refresh();if(main&&!userMoved)fitRoute(0);if(lastState)drawMarkers(lastState);}
 
 // ---------- drone si alerte pe harta ----------
@@ -848,7 +859,7 @@ function declutter(){if(!map)return;const box=map.getContainer(),R=n=>n.getBound
  const busy=bub.concat(chips);
  box.querySelectorAll('.mk.pt').forEach(m=>{const c=m.lastChild,free=()=>!busy.some(b=>hit(R(c),b));
   m.classList.remove('flip');c.style.visibility='';if(free())return;
-  if(!m.classList.contains('sector')){m.classList.add('flip');if(free()&&inStage(R(c)))return;m.classList.remove('flip');}
+  m.classList.add('flip');if(free()&&inStage(R(c)))return;m.classList.remove('flip');
   c.style.visibility='hidden';});}
 
 // ---------- drona cu trusa: linie de la drona aleasa pana la alerta ----------

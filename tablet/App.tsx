@@ -2,7 +2,7 @@ import AsyncStorage from '@react-native-async-storage/async-storage';
 import Constants from 'expo-constants';
 import { StatusBar } from 'expo-status-bar';
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
-import { Animated, KeyboardAvoidingView, Linking, Pressable, StyleSheet, Text, TextInput, useWindowDimensions, View, type StyleProp, type ViewStyle } from 'react-native';
+import { Animated, KeyboardAvoidingView, Linking, Pressable, StyleSheet, Text, TextInput, useWindowDimensions, View, type StyleProp, type ViewProps, type ViewStyle } from 'react-native';
 import { SafeAreaProvider, useSafeAreaInsets } from 'react-native-safe-area-context';
 import { WebView, type WebViewMessageEvent } from 'react-native-webview';
 import { AlertsPanel, type Actions } from './src/Alerts';
@@ -152,6 +152,7 @@ function Station() {
   const [reveal, setReveal] = useState<{ key: string; n: number } | null>(null);
   const [tab, setTab] = useState<Tab>('alerts');
   const [alertsOpen, setAlertsOpen] = useState(true);
+  const [alertsHeight, setAlertsHeight] = useState(0);
   const [fleetPref, setFleetPref] = useState<boolean | null>(null); // null = cum cere latimea ferestrei
   const [menuOpen, setMenuOpen] = useState(false);
 
@@ -229,6 +230,7 @@ function Station() {
   const sheetGap = tabBottom + TAB_H + 10; // panoul de jos se opreste deasupra barei de file
   const sheetW = W - ins.left - ins.right - 16;
   const showSheet = !wide && tab !== 'map';
+  const alertBottom = alertsShown && alertsHeight > 0 ? top + alertsHeight : 0;
 
   // Spunem paginii cat loc liber are harta: acolo isi aseaza notele, scara si video si tot acolo incadreaza traseul.
   const emb = wide
@@ -238,8 +240,8 @@ function Station() {
       : { t: top, r: R, b: tabBottom + TAB_H + GAP, l: L, pad: 0, notes: 0 };
   useEffect(() => {
     if (!webReady) return;
-    js('station.insets(' + [emb.t, emb.r, emb.b, emb.l, emb.pad, emb.notes].map(Math.round).join(',') + ')');
-  }, [webReady, emb.t, emb.r, emb.b, emb.l, emb.pad, emb.notes, js]);
+    js('station.insets(' + [emb.t, emb.r, emb.b, emb.l, emb.pad, emb.notes, alertBottom, R].map(Math.round).join(',') + ')');
+  }, [webReady, emb.t, emb.r, emb.b, emb.l, emb.pad, emb.notes, alertBottom, R, js]);
   useEffect(() => {
     if (webReady) js('station.select(' + JSON.stringify(selRef.current) + ',false)');
   }, [webReady, js]);
@@ -366,7 +368,12 @@ function Station() {
           {wide ? (
             <>
               {fleetOpen ? <Sheet style={{ left: L, top, width: fleetW, maxHeight: H - top - bottom - 78 }}>{fleet}</Sheet> : null}
-              {alertsShown ? <Sheet style={{ right: R, top, width: alertsW, maxHeight: H - top - bottom }}>{alerts}</Sheet> : null}
+              {alertsShown ? (
+                <Sheet style={{ right: R, top, width: alertsW, maxHeight: H - top - bottom }}
+                  onLayout={(e) => setAlertsHeight(e.nativeEvent.layout.height)}>
+                  {alerts}
+                </Sheet>
+              ) : null}
             </>
           ) : showSheet ? (
             <Sheet fixed style={{ left: ins.left + 8, right: ins.right + 8, top: sheetTop, bottom: sheetGap }}>
@@ -489,9 +496,9 @@ function Station() {
 }
 
 // Un panou de sticla. Pe ecran lat se strange dupa continut (pana la inaltimea ferestrei); jos, pe ecran ingust, e fix.
-function Sheet({ style, fixed, children }: { style: StyleProp<ViewStyle>; fixed?: boolean; children: ReactNode }) {
+function Sheet({ style, fixed, children, onLayout }: { style: StyleProp<ViewStyle>; fixed?: boolean; children: ReactNode; onLayout?: ViewProps['onLayout'] }) {
   return (
-    <Glass radius={28} style={[st.sheet, style]}>
+    <Glass radius={28} style={[st.sheet, style]} onLayout={onLayout}>
       <View style={[st.sheetIn, fixed ? { flex: 1 } : { flexShrink: 1 }]}>{children}</View>
     </Glass>
   );
