@@ -274,7 +274,7 @@ def main():
     parser.add_argument("--source", default="0", help="Camera index, video file, or OpenCV stream URL")
     parser.add_argument("--model", default="yolo26n-pose.pt", help="Pose weights or local path")
     parser.add_argument("--base-host", default=C.BASE_HOST)
-    parser.add_argument("--camera-id", type=int, default=240, help="Unique station source ID (0–255)")
+    parser.add_argument("--camera-id", type=int, default=C.LAPTOP_CAMERA_DRONE_ID, help="Reporting drone ID (0–255)")
     parser.add_argument("--stream-host", default="127.0.0.1", help="Address on which to serve the preview")
     parser.add_argument("--show", action="store_true", help="Also open a local preview window")
     args = parser.parse_args()

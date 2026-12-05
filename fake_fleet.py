@@ -27,9 +27,7 @@ def read_course(url):
 
 def position(points, lengths, distance):
     total = lengths[-1]
-    along = total - abs(distance % (2 * total) - total)
-    if along >= total:
-        return points[-1]
+    along = distance % total
     i = bisect_right(lengths, along) - 1
     fraction = (along - lengths[i]) / (lengths[i+1] - lengths[i])
     return tuple(a + fraction * (b-a) for a, b in zip(points[i], points[i+1]))
@@ -39,12 +37,12 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--lat", type=float)
     parser.add_argument("--lon", type=float)
-    parser.add_argument("--n", type=int, default=3)
+    parser.add_argument("--n", type=int, default=9)
     parser.add_argument("--base-host", default=C.BASE_HOST)
     parser.add_argument("--http-port", type=int, default=C.BASE_HTTP_PORT)
     args = parser.parse_args()
-    if (args.lat is None) != (args.lon is None) or args.n < 1:
-        parser.error("Supply both starting coordinates or neither, and at least one drone")
+    if (args.lat is None) != (args.lon is None) or not 1 <= args.n <= 255:
+        parser.error("Supply both starting coordinates or neither, and 1 to 255 drones")
     url = f"http://{args.base_host}:{args.http_port}/route.geojson"
     link = UdpLink(args.base_host, C.BASE_UDP_PORT)
     course, next_check, start, offset, seq = None, 0, 0, 0, 0
@@ -71,7 +69,7 @@ def main():
                     lon, lat = position(points, lengths, offset + elapsed * 6 + lengths[-1] * (i + 0.5) / args.n)
                     battery = max(5, 100 - int((elapsed / 6 + i * 23) % 95))
                     seq += 1
-                    link.send(Packet(MSG_STATUS, 10+i, seq, FLAG_SIM, lat=lat, lon=lon, battery_pct=battery))
+                    link.send(Packet(MSG_STATUS, i + 1, seq, FLAG_SIM, lat=lat, lon=lon, battery_pct=battery))
             time.sleep(C.STATUS_PERIOD_S)
     finally:
         link.close()

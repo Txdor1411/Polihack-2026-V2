@@ -37,9 +37,9 @@ python base_station.py --video http://127.0.0.1:8080/stream
 python camera_test.py --source 0 --base-host 127.0.0.1
 ```
 
-Deschideți `http://localhost:8000`. Ridicați un braț lângă cap și țineți-l drept timp de o secundă, cu umărul, cotul și încheietura în cadru. Fiecare persoană are propriul număr. O menținere produce o singură alertă **Raised arm**, în **To Review**, cu subtitlul **Drone 240**. Coborâți brațul înainte de a repeta. Operatorul poate alege **Confirm** sau **False Alarm**. Stația simulează distanța, direcția și poziția alertei pornind de la poziția camerei sau de la centrul traseului. Cardul arată latitudinea și longitudinea în câmpul **Coordinates**.
+Deschideți `http://localhost:8000`. Ridicați un braț lângă cap și țineți-l drept timp de o secundă, cu umărul, cotul și încheietura în cadru. Fiecare persoană are propriul număr. O menținere produce o singură alertă **Raised arm**, în **To Review**, cu subtitlul **Drone 1**. Coborâți brațul înainte de a repeta. Operatorul poate alege **Confirm** sau **False Alarm**. Stația simulează poziția alertei pornind de la poziția curentă a dronei 1, de la poziția camerei sau, dacă acestea lipsesc, de la centrul traseului. Cardul arată latitudinea și longitudinea în câmpul **Coordinates**.
 
-Implicit, camera are ID-ul 240 și trimite un pachet de stare la fiecare două secunde cât timp primește cadre. Alertele folosesc `ARM_UP` (tip 3) cu `FLAG_CAMERA_TEST` (`0x04`) în pachetele existente de 20 de octeți, pe UDP 5005. Câmpul de încredere reprezintă detecția persoanei. Pentru o altă cameră folosiți `--source 1`, calea unui fișier video sau un URL acceptat de OpenCV. Modelul implicit este `yolo26n-pose.pt`. La prima rulare se descarcă prin Ultralytics sau puteți alege greutățile locale cu `--model CALE`. Opriți cele două procese cu Ctrl+C în terminalele lor.
+Implicit, camera are ID-ul 1 și trimite un pachet de stare la fiecare două secunde cât timp primește cadre. Alertele folosesc `ARM_UP` (tip 3) cu `FLAG_CAMERA_TEST` (`0x04`) în pachetele existente de 20 de octeți, pe UDP 5005. Câmpul de încredere reprezintă detecția persoanei. Pentru o altă cameră folosiți `--source 1`, calea unui fișier video sau un URL acceptat de OpenCV. Modelul implicit este `yolo26n-pose.pt`. La prima rulare se descarcă prin Ultralytics sau puteți alege greutățile locale cu `--model CALE`. Opriți cele două procese cu Ctrl+C în terminalele lor.
 
 Pentru o tabletă din aceeași rețea, porniți camera cu `--stream-host 0.0.0.0` și dați stației `--video http://IP_LAPTOP:8080/stream`, înlocuind `IP_LAPTOP` cu IP-ul laptopului. Pe tabletă folosiți `http://IP_LAPTOP:8000`. Fluxul este accesibil implicit doar pe laptop.
 
@@ -49,7 +49,7 @@ Pentru o tabletă din aceeași rețea, porniți camera cu `--stream-host 0.0.0.0
 python3 demo.py --fleet
 ```
 
-`demo.py` pornește stația, camera laptopului și, cu `--fleet`, două drone simulate pe traseu; Ctrl+C le
+`demo.py` pornește stația, camera laptopului și, cu `--fleet`, nouă drone simulate la distanțe egale pe circuit; Ctrl+C le
 oprește pe toate. Scrie adresa pentru laptop (`http://localhost:8000`) și pe cea pentru tabletă. Alte opțiuni:
 `--source 1` (altă cameră sau un fișier video), `--no-camera` (pornește cu camera oprită), `--route alt.geojson`,
 `--fleet LAT,LON` (punct de referință pentru pornirea pe traseu), `--here LAT,LON` (locul laptopului, scris de mână).
@@ -59,9 +59,9 @@ oprește pe toate. Scrie adresa pentru laptop (`http://localhost:8000`) și pe c
 - **Traseu desenat pe hartă.** În pagina deschisă pe laptop, **Fleet → Draw New Route**: fiecare click pe hartă
   adaugă un punct, **Undo** îl scoate pe ultimul, **Save Route** îl salvează. Stația îl scrie în
   `route.drawn.geojson` (nu intră în git; `route.geojson` rămâne neatins), paginile deschise și aplicația de
-  tabletă se încarcă din nou cu el, iar dronele simulate pornite cu `--fleet` se mută lângă el. La următoarea
+  tabletă se încarcă din nou cu el, iar dronele simulate pornite cu `--fleet` încep să parcurgă noul circuit. La următoarea
   pornire stația îl folosește tot pe el, dacă nu primește `--route`. **Use the Original Route** îl șterge.
-  Se desenează doar linia traseului (cu Start și Finish), nu și sectorul fără voluntari.
+  Stația unește ultimul punct cu primul pentru a închide circuitul. Primul punct este marcat **Start / Finish**.
 - Stația merge cu Python-ul cu care ați pornit `demo.py`, iar detecția cu cel din `.venv`, dacă există
   (`camera_test.py` cere Python 3.10 sau mai nou). Pe macOS firewall-ul întreabă separat pentru fiecare Python
   care primește conexiuni din rețea; de aceea imaginea camerei rămâne pe laptop (`127.0.0.1:8080`) și trece
@@ -69,7 +69,7 @@ oprește pe toate. Scrie adresa pentru laptop (`http://localhost:8000`) și pe c
   Imaginea o vede deci oricine ajunge la stație în aceeași rețea.
 - La prima pornire macOS întreabă de accesul la cameră pentru programul din care ați pornit (Terminal,
   VS Code…). `demo.py` așteaptă răspunsul până la 10 minute; stația merge între timp.
-- **Fleet** afișează dronele. Camera laptopului trimite alerte separat. Opțiunea de pornire
+- **Fleet** afișează dronele. Camera laptopului aparține dronei 1. Selectarea unei alerte centrează harta pe drona care a transmis-o. Opțiunea de pornire
   `--here LAT,LON` permite introducerea manuală a punctului de referință pentru alertele camerei.
 - **Send Drone** propune o dronă activă și disponibilă. Dronele simulate urmează traseul activ;
   pentru un demo într-o sală, puneți-le lângă voi cu `--fleet LAT,LON` și dați stației un traseu din zonă.

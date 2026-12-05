@@ -1,7 +1,7 @@
 """Demo-ul de pe laptop, cu o singura comanda: statia de baza + camera laptopului (brat ridicat).
 
   python demo.py                  # statia + camera 0
-  python demo.py --fleet          # in plus, doua drone simulate langa traseu
+  python demo.py --fleet          # in plus, noua drone simulate pe traseu
   python demo.py --source 1       # alta camera (sau un fisier video)
   python demo.py --no-camera      # porneste cu camera oprita
 
@@ -92,7 +92,7 @@ def main():
     ap.add_argument("--model", default="", help="alt model de pozitii pentru camera_test.py")
     ap.add_argument("--no-camera", action="store_true", help="porneste cu camera oprita (c + Enter o porneste)")
     ap.add_argument("--fleet", nargs="?", const="route", default="", metavar="LAT,LON",
-                    help="doua drone simulate: langa traseu (fara valoare) sau langa punctul dat")
+                    help="noua drone echidistante pe traseu, optional cu plecare langa punctul dat")
     ap.add_argument("--route", default="", help="alt fisier de traseu (GeoJSON) pentru statie")
     ap.add_argument("--here", default="", metavar="LAT,LON",
                     help="pozitia laptopului, pusa de mana (altfel se poate lua din browser, din pagina statiei)")
@@ -161,7 +161,7 @@ def main():
                     print("Invalid --fleet coordinates; expected LAT,LON.", flush=True)
                     return
                 options = ["--lat", str(lat), "--lon", str(lon)]
-            start("dronele simulate", "fake_fleet.py", "--http-port", str(port), "--n", "2", *options)
+            start("dronele simulate", "fake_fleet.py", "--http-port", str(port), *options)
 
         def stop(name):
             p = procs.pop(name)[1]

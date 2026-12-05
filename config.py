@@ -1,6 +1,7 @@
 """Toate valorile de reglat sunt aici. Calibrati-le pe hardware-ul vostru."""
 
 # --- Camera ---
+LAPTOP_CAMERA_DRONE_ID = 1
 FRAME_W = 640
 FRAME_H = 480
 HFOV_DEG = 62.0          # unghi orizontal de vedere al camerei (Pi Camera v2 ~62)

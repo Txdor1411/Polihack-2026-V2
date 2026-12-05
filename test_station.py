@@ -6,6 +6,7 @@ import tempfile
 import unittest
 
 import base_station
+from fake_fleet import position
 from link import FLAG_CAMERA_TEST, FLAG_GPS, MSG_ARM_UP, MSG_FALLEN, MSG_STATUS, Packet
 
 
@@ -24,6 +25,22 @@ class AlertActions(unittest.TestCase):
         self.assertFalse(self.alert["ack"])
         self.assertFalse(self.alert["help"])
         self.assertIsNone(self.alert["kit"])
+
+    def test_camera_preserves_reporting_drone_telemetry(self):
+        state = base_station.STATE
+        state["drones"].clear()
+        camera = Packet(MSG_STATUS, 1, flags=FLAG_CAMERA_TEST).pack()
+        base_station.handle_packet(camera, now=10)
+        telemetry = Packet(MSG_STATUS, 1, flags=FLAG_GPS, lat=46.56, lon=23.69, battery_pct=82)
+        base_station.handle_packet(telemetry.pack(), now=11)
+        base_station.handle_packet(camera, now=12)
+        base_station.handle_packet(Packet(MSG_ARM_UP, 1, flags=FLAG_CAMERA_TEST).pack(), now=13)
+        drone = state["drones"][1]
+        self.assertEqual((drone["seen"], drone["battery"], drone["camera_test"]), (11, 82, False))
+        alert = state["alerts"][0]
+        self.assertEqual(alert["drone"], 1)
+        self.assertAlmostEqual(alert["lat"], drone["lat"], delta=.002)
+        self.assertAlmostEqual(alert["lon"], drone["lon"], delta=.003)
 
     def test_confirm_then_help_kit_close(self):
         self.assertFalse(self.act("kit", 2))                 # nu se trimite trusa inainte de confirmare
@@ -175,17 +192,26 @@ class DrawnRoute(unittest.TestCase):
 
     def test_save_then_reset(self):
         before = open(self.original, "rb").read()
+        original_loop = base_station.ROUTE_BYTES
         rev = base_station.ROUTE_REV
         self.assertTrue(base_station.save_route([[23.6, 46.77], [23.61, 46.771], [23.62, 46.77]]))
         g = json.loads(base_station.ROUTE_BYTES)
-        self.assertEqual([f["properties"]["name"] for f in g["features"]], ["Drawn route", "Start", "Finish"])
+        self.assertEqual([f["properties"]["name"] for f in g["features"]], ["Drawn route", "Start / Finish"])
+        coords = g["features"][0]["geometry"]["coordinates"]
+        self.assertEqual(coords[0], coords[-1])
         self.assertAlmostEqual(base_station.ROUTE_CENTER[0], 23.61)
         self.assertTrue(base_station.ROUTE_DRAWN)
         self.assertEqual(base_station.ROUTE_REV, rev + 1)
         self.assertEqual(open(self.original, "rb").read(), before)               # fisierul proiectului ramane neatins
         self.assertTrue(base_station.reset_route())
         self.assertFalse(os.path.exists(base_station.DRAWN_PATH))
-        self.assertEqual(base_station.ROUTE_BYTES, before)
+        self.assertEqual(base_station.ROUTE_BYTES, original_loop)
+
+    def test_fleet_continues_forward_across_start(self):
+        points = [(0, 0), (3, 0), (3, 4), (0, 0)]
+        lengths = [0, 3, 7, 12]
+        self.assertEqual(position(points, lengths, 12), (0, 0))
+        self.assertEqual(position(points, lengths, 13), (1, 0))
         self.assertFalse(base_station.ROUTE_DRAWN)
 
     def test_a_loop_gets_one_start_finish_point(self):
