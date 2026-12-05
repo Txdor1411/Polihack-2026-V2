@@ -41,3 +41,47 @@ BASE_HTTP_PORT = 8000
 STREAM_PORT = 8080
 STATUS_PERIOD_S = 2.0
 DRONE_ID = 1
+
+# --- Harta 3D din statia de baza ---
+# Surse publice, fara cheie. Pentru alt furnizor schimbati doar valorile de aici (nu puneti chei secrete in repo).
+MAPLIBRE_JS = "https://unpkg.com/maplibre-gl@5.24.1/dist/maplibre-gl.js"
+MAPLIBRE_CSS = "https://unpkg.com/maplibre-gl@5.24.1/dist/maplibre-gl.css"
+MAP_BASE_TILES = "https://tile.openstreetmap.org/{z}/{x}/{y}.png"
+MAP_BASE_ATTRIBUTION = '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>'
+# Relief (DEM): Terrain Tiles (Mapzen/Tilezen) din AWS Open Data, codare "terrarium", pana la zoom 15.
+MAP_DEM_TILES = "https://s3.amazonaws.com/elevation-tiles-prod/terrarium/{z}/{x}/{y}.png"
+MAP_DEM_ENCODING = "terrarium"
+MAP_DEM_MAXZOOM = 15
+MAP_DEM_ATTRIBUTION = ('Relief: <a href="https://github.com/tilezen/joerd/blob/master/docs/attribution.md">'
+                       'Terrain Tiles (Mapzen, EU-DEM, SRTM)</a>')
+MAP_DEM_EXAGGERATION = 1.4   # cat de accentuat e relieful in 3D
+MAP_PITCH_DEG = 62           # inclinarea vederii 3D de pornire
+MAP_BEARING_DEG = -35        # rotirea vederii 3D de pornire
+# Imagini din satelit: Sentinel-2 cloudless 2016 (EOX), licenta CC BY 4.0. Sir gol = fara butonul "Satelit".
+MAP_SAT_TILES = "https://tiles.maps.eox.at/wmts/1.0.0/s2cloudless_3857/default/g/{z}/{y}/{x}.jpg"
+MAP_SAT_MAXZOOM = 14
+MAP_SAT_ATTRIBUTION = ('<a href="https://s2maps.eu">Sentinel-2 cloudless</a> by EOX IT Services GmbH '
+                       '(contains modified Copernicus Sentinel data 2016)')
+MAP_DEFAULT_BASE = "teren"   # fundalul de pornire: "teren", "sat" sau "osm"
+MAP_DEM_RESOLUTION_M = 28    # rezolutia reala a datelor de relief din zona (EU-DEM ~25-30 m); umbrele se calculeaza la scara ei
+# Detalii vectoriale (paduri, ape, drumuri, cladiri, nume de locuri): OpenFreeMap, fara cheie. Sir gol = fara ele.
+MAP_VECTOR_URL = "https://tiles.openfreemap.org/planet"
+MAP_GLYPHS_URL = "https://tiles.openfreemap.org/fonts/{fontstack}/{range}.pbf"   # fonturile numelor de pe harta
+# Aspectul "teren" (map_fx.js): sol desenat de shader din relief, copaci si cladiri 3D, shader final. False = harta simpla.
+MAP_FX = True
+MAP_FX_TILE_PX = 0           # latura unei tigle de sol desenate local; 0 = automat (1024 pe ecrane dense, altfel 512)
+MAP_FX_SHADE = 1.6           # cat de apasat e relieful in lumina si umbre (nu schimba geometria)
+MAP_SUN_AZIMUTH_DEG = 262    # de unde bate soarele (grade de la nord, in sensul acelor de ceas); din stanga vederii de pornire
+MAP_SUN_ALTITUDE_DEG = 38    # cat de sus e soarele; mai jos = umbre mai lungi
+# Copacii sunt decor: pusi pe o grila fixa acolo unde imaginea din satelit arata padure (si in padurile / parcurile
+# din OpenStreetMap), nu copaci masurati. spacing = pasul grilei in metri, scale = marimea lor, radius = pana unde
+# se pun in jurul punctului privit (metri), max = cati cel mult, routeClear = culoar liber pe langa traseu (metri),
+# conifers = cati sunt brazi la munte (de la ~700 m in sus; spre ses scad treptat, in oras raman mai mult foioase),
+# urban = cat de des apar copaci prin cartiere, in curti si intre blocuri (0 = deloc; mai multi unde satelitul vede verde).
+MAP_TREES = {"spacing": 16, "density": 0.9, "conifers": 0.65, "bushes": 0.02, "scale": 0.85, "minZoom": 13.3,
+             "radius": 3000, "max": 16000, "routeClear": 14, "urban": 0.8}
+MAP_POST_FX = {"enabled": True, "sharpen": 0.35, "contrast": 0.18, "saturation": 1.06, "vignette": 0.22}
+# Fonturile interfetei (Barlow, licenta OFL). Sir gol = fonturile sistemului.
+UI_FONT_CSS = ("https://fonts.googleapis.com/css2?family=Barlow:wght@400;500;600"
+               "&family=Barlow+Condensed:wght@500;600;700&display=swap")
+ROUTE_FILE = "route.geojson"  # traseul cursei; inlocuiti fisierul cu traseul real
