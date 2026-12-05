@@ -4,6 +4,7 @@
 export type Status = 'review' | 'confirmed' | 'closed' | 'dismissed';
 
 export type Alert = {
+  simulated_location?: boolean;
   camera_test?: boolean;
   id: number;
   kind: string;
@@ -71,6 +72,7 @@ type Pos = { lat: number; lon: number };
 export const hasPos = (o: Pos) => !!(o.lat || o.lon) && Math.abs(o.lat) <= 90 && Math.abs(o.lon) <= 180;
 export const lost = (s: StationState, d: Drone) => s.now - d.seen >= 6;
 export const isOpen = (a: Alert) => a.status === 'review' || a.status === 'confirmed';
+export const cameraLabel = (a: Alert) => 'Camera ' + a.drone;
 export const alertName = (a: Alert) => NAMES[a.kind] || 'Alert';
 // O alerta, recunoscuta si dupa o repornire a statiei (numerele ei o iau atunci de la 1).
 export const alertKey = (a: Alert) => a.id + ':' + a.time;
@@ -100,9 +102,10 @@ export function etaText(m: number, kitSpeed: number) {
 // O camera de test nu e drona: nu duce trusa.
 export function kitPick(s: StationState, a: Alert) {
   if (!hasPos(a)) return null;
+  const busy = new Set(s.alerts.filter((x) => x.status === 'confirmed' && x.kit).map((x) => x.kit!.drone));
   let best: { d: Drone; m: number; other: boolean } | null = null;
   for (const d of Object.values(s.drones)) {
-    if (d.camera_test || lost(s, d) || !hasPos(d)) continue;
+    if (d.camera_test || busy.has(d.id) || lost(s, d) || !hasPos(d)) continue;
     const m = meters(d, a);
     const other = d.id !== a.drone;
     if (!best || (other && !best.other) || (other === best.other && m < best.m)) best = { d, m, other };

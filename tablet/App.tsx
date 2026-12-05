@@ -17,7 +17,7 @@ import { C, CTL, GAP, MID, WIDE } from './src/theme';
 
 // Aplicatia de tableta a statiei de baza. Harta e pagina statiei (base_station.py), incarcata intr-un WebView in modul
 // "doar harta" (?embed=1). Panourile, bara de file si butoanele hartii sunt native, din Liquid Glass-ul sistemului.
-// Aplicatia citeste aceleasi date (GET /api/state, o data pe secunda) si apasa aceleasi butoane (POST /api/ack, /api/alert).
+// Aplicatia citeste aceleasi date (GET /api/state, o data pe secunda) si apasa aceleasi butoane (POST /api/alert).
 
 const SAVED = 'station';
 
@@ -206,7 +206,6 @@ function Station() {
   );
   const actions = useMemo<Actions>(
     () => ({
-      ack: (id) => post('/api/ack?id=' + id),
       act: (id, action, drone) => post('/api/alert?id=' + id + '&action=' + action + (drone === undefined ? '' : '&drone=' + drone)),
     }),
     [post],

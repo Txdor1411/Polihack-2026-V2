@@ -3,7 +3,7 @@ import { Platform, Pressable, ScrollView, StyleSheet, Text, View } from 'react-n
 import Svg, { Path } from 'react-native-svg';
 import { CircleButton, Empty, Group, pressed, Tag, Title, Unit } from './bits';
 import { Icon } from './Icon';
-import { hasPos, lost, type Drone, type MapInfo, type StationState } from './station';
+import { cameraLabel, hasPos, lost, type Drone, type MapInfo, type StationState } from './station';
 import { C } from './theme';
 
 type Props = {
@@ -132,7 +132,7 @@ function DroneRow({ s, d, first, sel, onPick }: { s: StationState; d: Drone; fir
         ),
         job ? (
           <View style={st.batt}>
-            {txt('Kit for #' + job.id)}
+            {txt('Sent to ' + cameraLabel(job))}
             <Tag>DEMO</Tag>
           </View>
         ) : low ? (
@@ -155,7 +155,7 @@ function DroneRow({ s, d, first, sel, onPick }: { s: StationState; d: Drone; fir
       </View>
       <View style={st.tt}>
         <View style={st.nm}>
-          <Text style={st.nmT}>{d.camera_test ? 'Camera test' : 'Drone'} {d.id}</Text>
+          <Text style={st.nmT}>{d.camera_test ? 'Camera' : 'Drone'} {d.id}</Text>
           {d.sim ? <Tag>SIM</Tag> : null}
         </View>
         {/* segmentele trec pe randul urmator intregi; linia despartitoare de la inceput de rand ramane ascunsa */}

@@ -5,6 +5,7 @@ import html
 import json
 import math
 import os
+import random
 import socket
 import threading
 import time
@@ -34,6 +35,29 @@ ROUTE_REV = 0                        # creste la fiecare schimbare de traseu: pa
 HERE = None
 
 
+def fill_demo_location(alert):
+    """Keep a single synthetic location per demo alert, including restored alerts."""
+    if alert.get("simulated_location") or not (alert.get("camera_test") or alert.get("sim")):
+        return
+    has_position = bool(alert["lat"] or alert["lon"])
+    if has_position and alert["dist"] > 0:
+        return
+    lon, lat = (alert["lon"], alert["lat"]) if has_position else ROUTE_CENTER
+    if not alert["dist"]:
+        rng = random.Random(f"{alert['drone']}:{alert['id']}:{alert['track']}")
+        alert["dist"] = rng.randint(25, 150)
+        alert["bearing"] = rng.randrange(360)
+    # Project the demo range and compass bearing from the camera or the course centre.
+    arc = alert["dist"] / 6371000
+    heading, origin = math.radians(alert["bearing"]), math.radians(lat)
+    north = math.sin(origin) * math.cos(arc) + math.cos(origin) * math.sin(arc) * math.cos(heading)
+    target = math.asin(max(-1, min(1, north)))
+    east = math.atan2(math.sin(heading) * math.sin(arc) * math.cos(origin),
+                      math.cos(arc) - math.sin(origin) * math.sin(target))
+    alert.update(lat=round(math.degrees(target), 7), lon=round((lon + math.degrees(east) + 180) % 360 - 180, 7),
+                 gps=False, here="", acc=None, simulated_location=True)
+
+
 def handle_packet(data, now=None):
     now = now or time.time()
     p = Packet.unpack(data)
@@ -49,14 +73,16 @@ def handle_packet(data, now=None):
             "gps": bool(p.flags & FLAG_GPS), "sim": bool(p.flags & FLAG_SIM), "camera_test": camera_test, "seen": now,
             **placed}
         if p.kind != MSG_STATUS:
-            STATE["alerts"].insert(0, {
+            alert = {
                 "id": len(STATE["alerts"]) + 1, "kind": KIND_NAMES.get(p.kind, "?"), "drone": p.drone_id,
                 "track": p.track_id, "lat": lat, "lon": lon, "gps": bool(p.flags & FLAG_GPS), **placed,
                 "sim": bool(p.flags & FLAG_SIM), "camera_test": camera_test, "dist": p.dist_m, "bearing": p.bearing_deg,
                 "conf": p.conf_pct, "time": now, "ack": False,
                 # decizia operatorului: "review" (de verificat), "confirmed", "closed" (incheiata) sau "dismissed" (alarma falsa);
                 # help = ora la care a notat ca a chemat ajutor (0 = inca nu); kit = drona notata ca trimisa cu trusa
-                "status": "review", "help": 0, "kit": None})
+                "status": "review", "help": 0, "kit": None}
+            fill_demo_location(alert)
+            STATE["alerts"].insert(0, alert)
     return p
 
 
@@ -84,6 +110,10 @@ def clear_here():
     return True
 
 
+def drone_assigned(drone):
+    return any(a["status"] == "confirmed" and a["kit"] and a["kit"]["drone"] == drone for a in STATE["alerts"])
+
+
 def alert_action(aid, action, drone=0, now=None):
     """Decizia operatorului pentru alerta `aid`. Statia doar noteaza: nu trimite nimic pe radio si nu comanda nicio drona.
     Intoarce True daca actiunea s-a aplicat."""
@@ -98,13 +128,24 @@ def alert_action(aid, action, drone=0, now=None):
             a["status"] = "dismissed"
         elif action == "help" and a["status"] in ("review", "confirmed"):    # ruta veche /api/ack: confirma si cheama ajutor
             a.update(status="confirmed", ack=True, help=a["help"] or now)
-        elif (action == "kit" and a["status"] == "confirmed" and drone in STATE["drones"]
-              and not STATE["drones"][drone]["camera_test"]):                    # o camera de test nu duce trusa
+        elif action == "kit" and a["status"] == "confirmed":
+            if a["kit"]:
+                return a["kit"]["drone"] == drone
+            candidate = STATE["drones"].get(drone)
+            if (not candidate or candidate["camera_test"] or now - candidate["seen"] >= 6
+                    or not (candidate["lat"] or candidate["lon"]) or not (a["lat"] or a["lon"])):
+                return False
+            if drone_assigned(drone):
+                return False
             a["kit"] = {"drone": drone, "time": now}
         elif action == "close" and a["status"] == "confirmed":
             a["status"] = "closed"
-        elif action == "undo" and a["status"] == "closed":                   # redeschide, cu ce s-a notat deja
+        elif action == "undo" and a["status"] == "closed":
+            if a["kit"] and drone_assigned(a["kit"]["drone"]):
+                a["kit"] = None
             a["status"] = "confirmed"
+        elif action == "undo" and a["status"] == "confirmed" and a["kit"]:
+            a["kit"] = None
         elif action == "undo" and a["status"] != "review":
             a.update(status="review", ack=False, help=0, kit=None)
         else:
@@ -279,7 +320,7 @@ p,.step small,.pip-msg,.notice{text-wrap:pretty}
 body.drawing .maplibregl-canvas{cursor:crosshair}body.embed #draw{display:none}
 #routeacts{flex:none;display:flex;flex-wrap:wrap;gap:0 8px;margin-top:-8px}#routeacts:empty{display:none}
 #here{flex:none;display:grid;gap:8px}#here:empty{display:none}#here .foot{justify-content:flex-start}#here .note{padding:0 6px}
-.steps{display:grid;gap:8px}
+.dispatch{display:grid;gap:4px}.dispatch .btn:disabled{opacity:.5}
 .step{width:100%;min-height:56px;padding:8px 14px;border-radius:16px;background:var(--wash);color:var(--wash-text);display:flex;align-items:center;gap:12px}
 .step .i{width:20px;height:20px}.step>span{min-width:0;display:flex;flex-direction:column}
 .step b{font-size:15px;font-weight:600;display:flex;align-items:center;gap:8px}.step small{font-size:12.5px;color:var(--wash-sub)}
@@ -396,7 +437,7 @@ pre{margin:4px 0 2px;padding:8px 10px;border-radius:12px;background:var(--card);
 @container stage (max-width:520px){#s-foot{grid-area:2/1/3/2;max-width:100%}}
 @container (min-width:560px){
  .stats{grid-column:2;grid-row:1;padding:0;border:0}
- .tiles{grid-template-columns:repeat(4,minmax(0,1fr))}.steps{grid-template-columns:1fr 1fr}
+ .tiles{grid-template-columns:repeat(4,minmax(0,1fr))}
 }
 @media (min-width:960px){
  body.fleet-off #fleet,body.alerts-off #alerts,body:not(.fleet-off) #open-fleet,body:not(.alerts-off) #open-alerts{display:none}
@@ -441,8 +482,8 @@ pre{margin:4px 0 2px;padding:8px 10px;border-radius:12px;background:var(--card);
 #toast .th{display:flex;align-items:center;gap:12px;width:100%;min-height:44px;text-align:left;border-radius:12px}
 #toast .nm{flex-wrap:nowrap;white-space:nowrap;overflow:hidden}
 #toast .go{color:#9a9aa2}#toast .go .i{width:18px;height:18px}
-#toast .tf,#toast .tm{color:var(--text3);font-size:13px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;font-variant-numeric:tabular-nums}
-#toast .tf{padding:0 2px}#toast .tm{color:var(--text2);text-align:center}
+#toast .tm{color:var(--text3);font-size:13px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;font-variant-numeric:tabular-nums}
+#toast .tm{color:var(--text2);text-align:center}
 #open-alerts.ring{animation:bell-ring .57s var(--ease)}
 @keyframes bell-ring{26%{transform:scale(1.16)}}
 @media (max-width:959px){#toast{transform-origin:100% 0}} /* fara clopotel sus (filele sunt jos): creste din coltul ei */
@@ -781,7 +822,7 @@ function drawMarkers(s){if(!map)return;const keep={};
  Object.values(s.drones).forEach(d=>{const L=lost(s,d);keep['d'+d.id]=1;
   upsert('d'+d.id,d,'drone'+(L?' lost':''),String(d.id),[d.camera_test?'Camera':'',d.sim?'SIM':'',L?'No signal':''].filter(Boolean).join(' \u00b7 '),2);});
  s.alerts.forEach(a=>{keep['a'+a.id]=1;
-  upsert('a'+a.id,a,'alert '+a.status,ic(a.kind==='X_SIGN'?'x':'bang'),'#'+a.id+(a.sim?' \u00b7 SIM':''),a.status==='review'||a.status==='confirmed'?3:1);});
+  upsert('a'+a.id,a,'alert '+a.status,ic(a.kind==='X_SIGN'?'x':'bang'),cameraLabel(a)+(a.simulated_location||a.sim?' \u00b7 SIM':''),a.status==='review'||a.status==='confirmed'?3:1);});
  Object.keys(markers).forEach(k=>{if(!keep[k]){markers[k].remove();delete markers[k];}});
  declutter();drawKit(s);}
 // Etichetele nu stau peste marcaje. Eticheta unei drone sau alerte se ascunde cat timp e sub bulina altui marcaj (a dronei,
@@ -811,7 +852,8 @@ function etaHTML(m){const p=etaParts(m);return [p[0]?p[0]+'<span class="u">MIN</
 // Drona propusa pentru trusa: cea mai apropiata drona activa cu pozitie, de preferat alta decat cea care a semnalat.
 // O camera de test nu e drona: nu duce trusa.
 function kitPick(s,a){if(!hasPos(a))return null;let best=null;
- Object.values(s.drones).forEach(d=>{if(d.camera_test||lost(s,d)||!hasPos(d))return;const m=meters(d,a),other=d.id!==a.drone;
+ const busy=new Set(s.alerts.filter(x=>x.status==='confirmed'&&x.kit).map(x=>x.kit.drone));
+ Object.values(s.drones).forEach(d=>{if(d.camera_test||busy.has(d.id)||lost(s,d)||!hasPos(d))return;const m=meters(d,a),other=d.id!==a.drone;
   if(!best||(other&&!best.other)||(other===best.other&&m<best.m))best={d,m,other};});
  return best;}
 function kitState(s,a){const d=s.drones[a.kit.drone];
@@ -843,7 +885,7 @@ function drawKit(s){if(!kitReady||!map)return;const now=performance.now(),feats=
   let c=kitChips[k];
   if(!c){const el=document.createElement('div');el.className='kitchip';
    c=kitChips[k]=new maplibregl.Marker({element:el,anchor:'center',opacityWhenCovered:'1'}).setLngLat(end).addTo(map);el.style.zIndex=4;}
-  const h='Kit drone \u00b7 '+kitState(s,a).h+'<span class="tag">DEMO</span>',el=c.getElement();if(el._h!==h){el._h=h;el.innerHTML=h;}
+  const h='Drone '+d.id+' \u00b7 '+kitState(s,a).h+'<span class="tag">DEMO</span>',el=c.getElement();if(el._h!==h){el._h=h;el.innerHTML=h;}
   // eticheta apare doar cand drona si alerta sunt destul de departe pe ecran si are un loc liber pe linie
   const pa=map.project([d.lon,d.lat]),pb=map.project([a.lon,a.lat]);
   const spot=x>=1&&Math.hypot(pa.x-pb.x,pa.y-pb.y)>=190?kitSpot(el,d,a):null;
@@ -856,53 +898,47 @@ function drawKit(s){if(!kitReady||!map)return;const now=performance.now(),feats=
 const STATES={review:'To Review',confirmed:'Confirmed',closed:'Closed',dismissed:'False Alarm'};
 const hms=t=>new Date(t*1000).toLocaleTimeString('en-GB');
 function isOpen(a){return a.status==='review'||a.status==='confirmed';}        // asteapta inca ceva de la operator
-function title(a){return (NAMES[a.kind]||'Alert')+' <span class="n">#'+a.id+'</span>'+(a.camera_test?'<span class="tag">Camera test</span>':a.sim?'<span class="tag">SIM</span>':'');}
+function title(a){return NAMES[a.kind]||'Alert';}
+function cameraLabel(a){return 'Camera '+a.drone;}
 // Inlocuieste continutul doar cand s-a schimbat si pastreaza focusul de la tastatura pe acelasi buton.
 function setHTML(el,h){if(el._h===h)return;const f=document.activeElement,k=f&&el.contains(f)?f.dataset.fk:null;
  el.innerHTML=h;el._h=h;if(!k)return;
  const n=el.querySelector('[data-fk="'+k+'"]')||el.querySelector('[data-fk^="'+k.split('-')[0]+'-"]');if(n)n.focus({preventScroll:true});}
 function card(s,a){const k='a'+a.id,pos=hasPos(a),st=a.status,sel=selected===k;let acts;
- const helpDone=a.help?`<div class="step done">${ic('check')}<span><b>Help Called</b><small>Marked at ${hms(a.help)}</small></span></div>`:'';
- const kitDone=a.kit?`<div class="step done">${ic('check')}<span><b>Kit Drone Sent<span class="tag">DEMO</span></b>
-   <small>Drone ${a.kit.drone}${st==='confirmed'?' \u00b7 '+kitState(s,a).t:''}</small><small>Recorded here only. The drone is not commanded yet.</small></span></div>`:'';
+ const sent=a.kit?`<div class="step done">${ic('check')}<span><b>Drone ${a.kit.drone} sent</b>
+   <small>Simulated dispatch${st==='confirmed'?' \u00b7 '+kitState(s,a).t:''}</small></span></div>`:'';
  if(st==='review')acts=`<div class="acts"><button class="btn pri" data-fk="${k}-1" onclick="act(${a.id},'confirm')">Confirm</button>
   <button class="btn" data-fk="${k}-2" onclick="act(${a.id},'dismiss')">False Alarm</button></div>`;
  else if(st==='confirmed'){const c=kitPick(s,a);
-  const help=helpDone||`<button class="step" data-fk="${k}-1" onclick="ack(${a.id})">${ic('phone')}<span><b>Mark Help Called</b>
-    <small>Call the medical team first, then tap here</small></span></button>`;
-  const kit=kitDone||(c?`<button class="step" data-fk="${k}-2" onclick="act(${a.id},'kit',${c.d.id})">${ic('kit')}<span><b>Send Kit Drone</b>
-    <small>Drone ${c.d.id} is ${c.other?'closest':'the only live drone'}, ${c.m<NEAR_M?'already at the alert position':'about '+etaText(c.m)+' away'}</small></span></button>`
-   :`<div class="step off">${ic('kit')}<span><b>Send Kit Drone</b><small>${pos?'No live drone with a position':'This alert has no position to fly to'}</small></span></div>`);
-  acts=`<div class="steps">${help}${kit}</div><div class="foot"><button class="link" data-fk="${k}-3" onclick="act(${a.id},'undo')">${a.help||a.kit?'Start Over':'Undo'}</button>
+  const send=c?`<button class="btn pri" data-fk="${k}-1" onclick="act(${a.id},'kit',${c.d.id})">Send Drone</button>`
+   :`<button class="btn" disabled>Send Drone</button><small class="note">${pos?'No drone available':'No alert position'}</small>`;
+  acts=`${sent||'<div class="dispatch">'+send+'</div>'}<div class="foot"><button class="link" data-fk="${k}-3" onclick="act(${a.id},'undo')">Undo</button>
    <button class="btn sm" data-fk="${k}-4" onclick="act(${a.id},'close')">Close Alert</button></div>`;}
- else if(st==='closed')acts=(helpDone||kitDone?`<div class="steps">${helpDone}${kitDone}</div>`:'<p class="note">Closed without a recorded intervention.</p>')
+ else if(st==='closed')acts=sent
   +`<button class="link" data-fk="${k}-3" onclick="act(${a.id},'undo')">Reopen</button>`;
  else acts=`<button class="link" data-fk="${k}-3" onclick="act(${a.id},'undo')">Undo</button>`;
- return `<article class="card ${sel?'sel':''}" data-key="${k}" aria-label="${NAMES[a.kind]||'Alert'} ${a.id}, ${STATES[st]}">
+ return `<article class="card ${sel?'sel':''}" data-key="${k}" aria-label="${title(a)}, ${cameraLabel(a)}, ${STATES[st]}">
  <button class="head" data-fk="${k}-0" aria-pressed="${sel}" title="${pos?'Show on the map':'No position, not on the map'}" onclick="pick('${k}',true)">
  <span class="ico ${st}">${ic(st==='closed'?'check':a.kind==='X_SIGN'?'x':'bang')}</span>
  <span class="tt"><span class="top"><span class="nm">${title(a)}</span><span class="pill ${st}">${STATES[st]}</span></span>
- <span class="meta">${a.camera_test?'Camera':'Drone'} ${a.drone} \u00b7 runner #${a.track} \u00b7 ${hms(a.time)}</span></span></button>
+ <span class="meta">${cameraLabel(a)}</span></span></button>
  <div class="tiles"><div class="tile"><b>${a.conf}<span class="u">%</span></b><small>${a.camera_test?'person confidence':'confidence'}</small></div>
- <div class="tile"><b>${a.camera_test?'—':a.dist.toFixed(1)+'<span class="u">M</span>'}</b><small>distance</small></div>
- <div class="tile"><b>${a.camera_test?'—':Math.round(a.bearing)+'°'}</b><small>bearing</small></div>
- <div class="tile"><b>${pos?(a.here?'Laptop':a.gps?'GPS':'Manual'):'None'}</b><small${pos?' class="nw"':''}>${pos?a.lat.toFixed(5)+', '+a.lon.toFixed(5):'no position sent'}</small></div></div>
- <p class="note">${pos?(a.here?"Position is the station laptop's location"+(a.acc!=null?' (within '+accText(a.acc)+')':'')+", where the test camera is. It is not the runner's measured spot."
-  :a.gps?"Position is the drone's GPS when it reported, not the runner's confirmed spot.":'Position was typed in on the drone, not measured.')
-  :'No position was sent with this alert, so it has no pin on the map.'}</p>${acts}</article>`;}
+ <div class="tile"><b>${a.dist.toFixed(1)}<span class="u">M</span></b><small>distance</small></div>
+ <div class="tile"><b>${Math.round(a.bearing)}°</b><small>bearing</small></div>
+ <div class="tile"><b>${pos?(a.simulated_location||a.sim?'Simulated':a.here?'Laptop':a.gps?'GPS':'Manual'):'None'}</b><small>${pos?a.lat.toFixed(5)+', '+a.lon.toFixed(5):'no position sent'}</small></div></div>
+ ${acts}</article>`;}
 function row(s,a){const k='a'+a.id,d=a.status==='dismissed';
- const what=d?'False alarm':[a.help?'Help called':'',a.kit?'Kit drone sent':''].filter(Boolean).join(' \u00b7 ')||'Closed, nothing recorded';
  return `<button class="row" data-key="${k}" data-fk="${k}-0" onclick="pick('${k}',true)"><span class="ico ${d?'':'ok'}">${ic(d?(a.kind==='X_SIGN'?'x':'bang'):'check')}</span>
- <span class="tt"><span class="nm">${title(a)}</span><span class="meta">${a.camera_test?'Camera':'Drone'} ${a.drone} \u00b7 runner #${a.track} \u00b7 ${hms(a.time)} \u00b7 ${what}${hasPos(a)?'':' \u00b7 No position'}</span></span>
+ <span class="tt"><span class="nm">${title(a)}</span><span class="meta">${cameraLabel(a)}</span></span>
  <span class="go">${ic('chev')}</span></button>`;}
 function droneRow(s,d){const k='d'+d.id,L=lost(s,d),sel=selected===k,low=d.battery!==255&&d.battery<25,ago=Math.max(0,Math.round(s.now-d.seen));
  const job=s.alerts.find(a=>a.kit&&a.kit.drone===d.id&&a.status==='confirmed');
  const batt=d.battery===255?'Battery unknown':ic('batt')+d.battery+'<span class="u">%</span>';
  const seg=(h,c)=>'<span class="seg'+(c?' '+c:'')+'">'+h+'</span>';
  const what=L?seg('No signal','bad')+seg('last heard '+(ago<90?ago+' s':Math.round(ago/60)+' min')+' ago')
-  :seg(batt)+(job?seg('Kit for #'+job.id+'<span class="tag">DEMO</span>'):low?seg('Low battery','warn'):seg(hasPos(d)?'Live':'No position'));
+  :seg(batt)+(job?seg('Sent to '+cameraLabel(job)+'<span class="tag">DEMO</span>'):low?seg('Low battery','warn'):seg(hasPos(d)?'Live':'No position'));
  return `<button class="row ${sel?'sel':''}" data-key="${k}" data-fk="${k}" aria-pressed="${sel}" title="${hasPos(d)?'Show on the map':'No position, not on the map'}" onclick="pick('${k}',true)">
- <span class="num ${L?'off':''}">${d.id}</span><span class="tt"><span class="nm">${d.camera_test?'Camera test':'Drone'} ${d.id}${d.sim?'<span class="tag">SIM</span>':''}</span>
+ <span class="num ${L?'off':''}">${d.id}</span><span class="tt"><span class="nm">${d.camera_test?'Camera':'Drone'} ${d.id}${d.sim?'<span class="tag">SIM</span>':''}</span>
  <span class="meta fl">${what}</span></span>${sel?'<span class="chk">'+ic('check')+'</span>':''}</button>`;}
 // ---------- locul laptopului, pentru camera de test ----------
 // camera_test.py nu trimite pozitie. Pe laptopul statiei (pagina deschisa pe localhost) operatorul poate da statiei locul
@@ -932,7 +968,7 @@ function hereHTML(s){const h=s.here,cam=Object.values(s.drones).find(d=>d.camera
  const err=hereErr?`<p class="note">${hereErr}</p>`:'';
  if(hereBusy)return `<div class="step off">${ic('pin')}<span><b>Reading Location\u2026</b><small>Allow it if the browser asks</small></span></div>`;
  if(!h)return `<button class="step" data-fk="here-1" onclick="hereAsk()">${ic('pin')}<span><b>Use This Laptop's Location</b>
-  <small>Puts ${cam?'Camera '+cam.id:'the test camera'} and its new alerts on the map</small></span></button>${err}`;
+  <small>Places ${cam?'Camera '+cam.id:'the camera'} here for new simulated alerts</small></span></button>${err}`;
  const from=h.src==='typed'?'Typed in when the station started':'From this browser'+(h.acc!=null?', within '+accText(h.acc):'');
  return `<div class="step done">${ic('check')}<span><b>Camera Placed at This Laptop</b><small>${from} \u00b7 ${h.lat.toFixed(5)}, ${h.lon.toFixed(5)}</small></span></div>
  <div class="foot"><button class="link" data-fk="here-1" onclick="hereAsk()">${h.src==='typed'?'Use Browser Location':'Update'}</button>
@@ -1008,7 +1044,6 @@ if(vimg){vimg.addEventListener('error',()=>{vidDown=true;vidShow();});vimg.addEv
  if(vimg.complete&&!vimg.naturalWidth){vidDown=true;vidShow();}}
 // ---------- legatura cu statia ----------
 async function post(u){try{await fetch(u,{method:'POST'});}catch(e){}tick();}
-function ack(id){return post('/api/ack?id='+id);}                     // "Mark Help Called": ruta veche a statiei
 function act(id,action,drone){return post('/api/alert?id='+id+'&action='+action+(drone===undefined?'':'&drone='+drone));}
 // Statia repornita poate avea alt video sau alt traseu: pagina (si harta din aplicatia de tableta) se incarca din nou.
 let boot,vidWas;
@@ -1022,21 +1057,18 @@ async function tick(){let s;try{s=await (await fetch('/api/state')).json();}catc
  toastSync(s);hereKeep(s);
  try{if(map&&map.loaded())drawMarkers(s);}catch(e){console.warn('map:',e);}
  if(vimg&&vidDown&&++vidTry%5===0)vimg.src=VSRC;          // fluxul video a cazut: mai incearca din 5 in 5 secunde
- if(s.alerts.length>lastAlert){if(lastAlert||s.alerts.length){beep();const a=s.alerts[0];$('say').textContent='New alert: '+(NAMES[a.kind]||'Alert')+' '+a.id+', to review.';}
+ if(s.alerts.length>lastAlert){if(lastAlert||s.alerts.length){beep();const a=s.alerts[0];$('say').textContent='New alert: '+title(a)+', '+cameraLabel(a)+', to review.';}
   lastAlert=s.alerts.length;}
  tellMap();}
 // ---------- nota de alerta noua: cat timp panoul de alerte nu se vede, alerta iese din clopotel ----------
 // Alertele gasite la prima citire nu sunt "noi". O alerta e recunoscuta dupa numar si ora, ca statia repornita o ia de la 1.
 const TOAST_MS=12000,akey=a=>a.id+':'+a.time;let known=null,tq=[],tkey=null,ttimer=0;
 const alertsVisible=()=>matchMedia('(min-width:960px)').matches?!document.body.classList.contains('alerts-off'):document.body.dataset.tab==='alerts';
-function toastHTML(a,more){const pos=hasPos(a);
- const facts=[a.conf+'% '+(a.camera_test?'person confidence':'confidence'),a.camera_test?'':a.dist.toFixed(1)+(pos?' m from the drone':' m away'),pos?'':'no position']
-  .filter(Boolean).join(' \u00b7 ');
- return `<button class="th" data-fk="t0" title="Open in the alerts panel" aria-label="New alert: ${NAMES[a.kind]||'Alert'} ${a.id}, to review. Opens it in the alerts panel" onclick="toastOpen(${a.id})">
+function toastHTML(a,more){
+ return `<button class="th" data-fk="t0" title="Open in the alerts panel" aria-label="${title(a)}, ${cameraLabel(a)}, to review. Opens it in the alerts panel" onclick="toastOpen(${a.id})">
  <span class="ico review">${ic(a.kind==='X_SIGN'?'x':'bang')}</span>
- <span class="tt"><span class="nm">${title(a)}</span><span class="meta">${a.camera_test?'Camera':'Drone'} ${a.drone} \u00b7 runner #${a.track} \u00b7 ${hms(a.time)}</span></span>
+ <span class="tt"><span class="nm">${title(a)}</span><span class="meta">${cameraLabel(a)}</span></span>
  <span class="go">${ic('chev')}</span></button>
- <p class="tf">${facts}</p>
  <div class="acts"><button class="btn pri" data-fk="t1" onclick="toastAct(${a.id},'confirm')">Confirm</button><button class="btn" data-fk="t2" onclick="toastAct(${a.id},'dismiss')">False Alarm</button></div>
  ${more?'<p class="tm">'+more+' more new alert'+(more>1?'s':'')+'</p>':''}`;}
 function toastSync(s){if(embed)return;const first=!known;if(first)known=new Set();
@@ -1262,6 +1294,8 @@ def main():
     ROUTE_ORIGINAL = args.route or os.path.join(os.path.dirname(os.path.abspath(__file__)), C.ROUTE_FILE)
     ROUTE_DRAWN = not args.route and os.path.exists(DRAWN_PATH)
     load_route(DRAWN_PATH if ROUTE_DRAWN else ROUTE_ORIGINAL)
+    for alert in STATE["alerts"]:
+        fill_demo_location(alert)
     threading.Thread(target=udp_listener, args=(args.udp_port,), daemon=True).start()
     if args.serial:
         threading.Thread(target=serial_listener, args=(args.serial, args.baud), daemon=True).start()

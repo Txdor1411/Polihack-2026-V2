@@ -37,7 +37,7 @@ python base_station.py --video http://127.0.0.1:8080/stream
 python camera_test.py --source 0 --base-host 127.0.0.1
 ```
 
-Deschideți `http://localhost:8000`. Ridicați un braț lângă cap și țineți-l drept timp de o secundă, cu umărul, cotul și încheietura în cadru. Fiecare persoană are propriul număr. O menținere produce o singură alertă **Raised arm**, marcată **Camera test** în **To Review**. Coborâți brațul înainte de a repeta. Operatorul poate alege **Confirm** sau **False Alarm**. Camera nu măsoară poziția pe traseu, distanța sau direcția. Alerta apare în listă, iar fluxul live arată persoanele numerotate.
+Deschideți `http://localhost:8000`. Ridicați un braț lângă cap și țineți-l drept timp de o secundă, cu umărul, cotul și încheietura în cadru. Fiecare persoană are propriul număr. O menținere produce o singură alertă **Raised arm**, în **To Review**, cu subtitlul **Camera 240**. Coborâți brațul înainte de a repeta. Operatorul poate alege **Confirm** sau **False Alarm**. Stația simulează distanța, direcția și poziția alertei pornind de la poziția camerei sau de la centrul traseului. Pe card, poziția este marcată **Simulated**.
 
 Implicit, camera are ID-ul 240 și trimite un pachet de stare la fiecare două secunde cât timp primește cadre. Alertele folosesc `ARM_UP` (tip 3) cu `FLAG_CAMERA_TEST` (`0x04`) în pachetele existente de 20 de octeți, pe UDP 5005. Câmpul de încredere reprezintă detecția persoanei. Pentru o altă cameră folosiți `--source 1`, calea unui fișier video sau un URL acceptat de OpenCV. Modelul implicit este `yolo26n-pose.pt`. La prima rulare se descarcă prin Ultralytics sau puteți alege greutățile locale cu `--model CALE`. Opriți cele două procese cu Ctrl+C în terminalele lor.
 
@@ -71,11 +71,10 @@ oprește pe toate. Scrie adresa pentru laptop (`http://localhost:8000`) și pe c
   VS Code…). `demo.py` așteaptă răspunsul până la 10 minute; stația merge între timp.
 - **Locul camerei pe hartă.** Camera de test nu trimite poziție. În pagina deschisă pe laptop
   (`http://localhost:8000`), în **Fleet**, **Use This Laptop's Location** cere browserului locul laptopului și
-  îl dă stației (`POST /api/here`, primit doar de pe laptop). De atunci camera apare pe hartă, iar alertele ei
-  noi primesc un pin acolo, cu sursa **Laptop** și precizia spusă de browser. E locul laptopului, nu poziția
-  măsurată a alergătorului, iar alertele venite înainte rămân fără pin. Dacă stația repornește, pagina trimite
-  locul din nou singură, cât timp browserul mai are voie. Fără browser: `--here LAT,LON`.
-- Pasul **Send Kit Drone** propune doar drone, niciodată camera de test. Dronele simulate stau lângă traseu;
+  îl dă stației (`POST /api/here`, primit doar de pe laptop). Camera apare acolo, iar alertele noi primesc
+  poziții simulate în apropiere. Alertele existente își păstrează coordonatele. Opțiunea `--here LAT,LON`
+  permite introducerea manuală a locului camerei.
+- **Send Drone** propune o dronă activă și disponibilă. Dronele simulate stau lângă traseu;
   pentru un demo într-o sală, puneți-le lângă voi cu `--fleet LAT,LON` și dați stației un traseu din zonă.
 
 ## Demonstrația existentă pentru cădere și semnul X
@@ -110,16 +109,15 @@ sticlei e aleasă ca textul să rămână lizibil și peste stilul de hartă cel
   urmează lățimea ferestrei până când operatorul deschide sau strânge el panoul.
 - **Alerts** e locul unde un om verifică ce a detectat drona. Fiecare alertă nouă e „To Review”:
   - **Confirm** sau **False Alarm**;
-  - după confirmare: **Mark Help Called** (operatorul sună echipa medicală și notează aici; stația nu sună
-    pe nimeni; e vechiul `POST /api/ack`) și **Send Kit Drone** (alege cea mai apropiată dronă activă cu poziție);
-  - **Close Alert** când s-a terminat; **Undo** / **Start Over** / **Reopen** pentru greșeli.
+  - după confirmare, **Send Drone** înregistrează trimiterea simulată a unei drone disponibile;
+  - **Undo** retrage ultima trimitere sau confirmarea, iar **Close Alert** închide cazul.
 - Cât timp panoul Alerts e strâns (pe ecran îngust: cât e deschisă altă filă), o alertă nouă apare ca
-  **notificare** care crește din clopoțelul din dreapta-sus: numele alertei, drona, ora, încrederea și aceleași
+  **notificare** care crește din clopoțelul din dreapta-sus: numele alertei, camera și aceleași
   două butoane, **Confirm** și **False Alarm**. Atinsă, deschide panoul la alerta ei. După 12 secunde se
   strânge la loc în clopoțel; alerta rămâne „To Review” în panou și în numărul galben de pe clopoțel. Dacă vin
   mai multe, apar pe rând („1 more new alert”). Alertele care existau deja când s-a deschis pagina nu sunt
   anunțate, iar cu panoul deschis nu apare nimic: alerta se vede direct în listă.
-- „Send Kit Drone” este deocamdată **doar notat în stație** (eticheta „DEMO” pe card, pe hartă și în Fleet):
+- „Send Drone” este o **trimitere simulată**, afișată pe card, pe hartă și în Fleet:
   nu se trimite nicio comandă dronei. Linia de pe hartă și timpul estimat se calculează din pozițiile primite
   pe radio și din `KIT_DRONE_SPEED_MPS` (`config.py`).
 - Fără alerte, panoul spune „No Alerts” dacă stația aude măcar o dronă și „No Drones Live” dacă nu aude
@@ -181,7 +179,7 @@ actualizări; se mută doar la click pe o dronă sau pe o alertă din panouri.
 python base_station.py
 python fake_fleet.py --lat 46.5640 --lon 23.6830 --n 2
 python fake_alert.py --lat 46.5668 --lon 23.6850     # alertă de test cu poziție
-python fake_alert.py                                 # alertă de test fără poziție: doar în listă
+python fake_alert.py                                 # alertă de test cu poziție simulată lângă centrul traseului
 ```
 
 Pe macOS și Linux comanda este `python3`.

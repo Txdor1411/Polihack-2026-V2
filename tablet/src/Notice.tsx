@@ -1,9 +1,9 @@
 import { useEffect, useRef, useState } from 'react';
 import { AccessibilityInfo, Animated, Easing, Pressable, StyleSheet, Text, View } from 'react-native';
-import { pressed, Tag } from './bits';
+import { pressed } from './bits';
 import { Glass } from './Glass';
 import { Icon } from './Icon';
-import { alertKey, alertName, hasPos, hms, type Alert } from './station';
+import { alertKey, alertName, cameraLabel, type Alert } from './station';
 import { C } from './theme';
 
 // Nota de alerta noua: cat timp panoul de alerte e strans, o alerta noua creste din clopotel ca un card mic de sticla,
@@ -80,20 +80,12 @@ export function AlertNotice({ a, more, width, right, top, origin, onOpen, onConf
       swap.setValue(0);
       Animated.timing(swap, { toValue: 1, duration: 280, easing: OUT, useNativeDriver: true }).start();
     }
-    if (key) AccessibilityInfo.announceForAccessibility('New alert: ' + alertName(last.current!) + ' ' + last.current!.id + ', to review.');
+    if (key) AccessibilityInfo.announceForAccessibility('New alert: ' + alertName(last.current!) + ', ' + cameraLabel(last.current!) + ', to review.');
     prev.current = key;
   }, [key, swap, reduce]);
 
   const al = last.current;
   if (!mounted || !al) return null;
-
-  const facts = [
-    al.conf + '% ' + (al.camera_test ? 'person confidence' : 'confidence'),
-    al.camera_test ? '' : al.dist.toFixed(1) + (hasPos(al) ? ' m from the drone' : ' m away'),
-    hasPos(al) ? '' : 'no position',
-  ]
-    .filter(Boolean)
-    .join(' · ');
 
   return (
     <Animated.View
@@ -108,7 +100,7 @@ export function AlertNotice({ a, more, width, right, top, origin, onOpen, onConf
         <Animated.View style={[st.body, { opacity: Animated.multiply(swap, p.interpolate({ inputRange: [0, 0.45, 1], outputRange: [0, 0, 1], extrapolate: 'clamp' })) }]}>
           <Pressable
             accessibilityRole="button"
-            accessibilityLabel={'New alert: ' + alertName(al) + ' ' + al.id + ', to review'}
+            accessibilityLabel={'New alert: ' + alertName(al) + ', ' + cameraLabel(al) + ', to review'}
             accessibilityHint="Opens it in the alerts panel"
             onPress={() => onOpen(al)}
             style={(s) => [st.head, pressed(s)]}>
@@ -116,22 +108,11 @@ export function AlertNotice({ a, more, width, right, top, origin, onOpen, onConf
               <Icon name={al.kind === 'X_SIGN' ? 'x' : 'bang'} size={20} color={C.reviewInk} />
             </View>
             <View style={st.tt}>
-              <View style={st.nm}>
-                <Text style={st.nmT} numberOfLines={1}>
-                  {alertName(al)} <Text style={st.nmN}>#{al.id}</Text>
-                </Text>
-                {al.sim ? <Tag>SIM</Tag> : null}
-                {al.camera_test ? <Tag>Camera test</Tag> : null}
-              </View>
-              <Text style={st.meta} numberOfLines={1}>
-                {al.camera_test ? 'Camera' : 'Drone'} {al.drone} {'·'} runner #{al.track} {'·'} {hms(al.time)}
-              </Text>
+              <Text style={st.nmT} numberOfLines={1}>{alertName(al)}</Text>
+              <Text style={st.meta} numberOfLines={1}>{cameraLabel(al)}</Text>
             </View>
             <Icon name="chev" size={18} color="#9a9aa2" />
           </Pressable>
-          <Text style={st.facts} numberOfLines={1}>
-            {facts}
-          </Text>
           <View style={st.acts}>
             <Pressable accessibilityRole="button" onPress={() => onConfirm(al)} style={(s) => [st.btn, st.btnPri, pressed(s)]}>
               <Text style={[st.btnT, { color: C.accentInk }]}>Confirm</Text>
@@ -158,11 +139,8 @@ const st = StyleSheet.create({
   head: { flexDirection: 'row', alignItems: 'center', gap: 12, minHeight: 44 },
   ico: { width: 38, height: 38, borderRadius: 11, backgroundColor: C.review, alignItems: 'center', justifyContent: 'center' },
   tt: { flex: 1, gap: 2 },
-  nm: { flexDirection: 'row', alignItems: 'center', columnGap: 8 },
   nmT: { flexShrink: 1, color: C.text, fontSize: 17, fontWeight: '600' },
-  nmN: { color: C.text2, fontWeight: '400' },
   meta: { color: C.text2, fontSize: 13, fontVariant: ['tabular-nums'] },
-  facts: { color: C.text3, fontSize: 13, fontVariant: ['tabular-nums'], paddingHorizontal: 2 },
   acts: { flexDirection: 'row', gap: 8 },
   btn: { flex: 1, minHeight: 46, paddingHorizontal: 16, borderRadius: 999, backgroundColor: C.fill, alignItems: 'center', justifyContent: 'center' },
   btnPri: { backgroundColor: C.accent },

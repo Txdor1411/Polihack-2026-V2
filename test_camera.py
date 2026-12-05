@@ -188,7 +188,10 @@ class CameraTest(unittest.TestCase):
             for a in alerts:
                 self.assertEqual((a['kind'], a['status'], a['camera_test'], a['sim'], a['conf']),
                                  ('ARM_UP', 'review', True, False, 90))
-                self.assertEqual((a['gps'], a['lat'], a['lon']), (False, 0, 0))
+                self.assertTrue(a['simulated_location'])
+                self.assertFalse(a['gps'])
+                self.assertGreater(a['dist'], 0)
+                self.assertNotEqual((a['lat'], a['lon']), (0, 0))
             for alert, action in zip(alerts, ('confirm', 'dismiss')):
                 with urlopen(Request(f"{url}/api/alert?id={alert['id']}&action={action}", method="POST")) as response:
                     self.assertTrue(json.load(response)['ok'])

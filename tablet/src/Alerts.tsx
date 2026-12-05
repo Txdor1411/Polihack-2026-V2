@@ -1,18 +1,16 @@
 import { useEffect, useRef, type ComponentRef, type ReactNode } from 'react';
 import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
-import { CircleButton, Empty, Group, pressed, Tag, Title, Unit } from './bits';
-import { Icon, type IconName } from './Icon';
+import { CircleButton, Empty, Group, pressed, Title, Unit } from './bits';
+import { Icon } from './Icon';
 import {
-  accText,
+  cameraLabel,
   alertName,
-  etaText,
   hasPos,
   hms,
   isOpen,
   kitPick,
   kitState,
   lost,
-  NEAR_M,
   STATES,
   type Alert,
   type StationState,
@@ -21,7 +19,6 @@ import { C } from './theme';
 
 // Ce poate cere panoul: aceleasi rute ca butoanele din pagina statiei.
 export type Actions = {
-  ack: (id: number) => void; // "Mark Help Called" -> POST /api/ack
   act: (id: number, action: 'confirm' | 'dismiss' | 'kit' | 'close' | 'undo', drone?: number) => void;
 };
 
@@ -132,15 +129,7 @@ function Stat({ value, unit, label, stale }: { value: string; unit?: string; lab
 }
 
 function AlertTitle({ a, size }: { a: Alert; size: number }) {
-  return (
-    <View style={st.nm}>
-      <Text style={[st.nmT, { fontSize: size }]}>
-        {alertName(a)} <Text style={st.nmN}>#{a.id}</Text>
-      </Text>
-      {a.sim ? <Tag>SIM</Tag> : null}
-      {a.camera_test ? <Tag>Camera test</Tag> : null}
-    </View>
-  );
+  return <Text style={[st.nmT, { fontSize: size }]}>{alertName(a)}</Text>;
 }
 
 const ICO: Record<string, { bg: string; fg: string }> = {
@@ -170,20 +159,15 @@ function AlertCard({
   const pos = hasPos(a);
   const status = a.status;
   const ico = ICO[status];
-  const helpDone = a.help ? <Step grow={roomy} kind="done" icon="check" title="Help Called" lines={['Marked at ' + hms(a.help)]} /> : null;
-  const kitNow = status === 'confirmed' ? kitState(s, a, kitSpeed) : null;
-  const kitDone = a.kit ? (
-    <Step
-      grow={roomy}
-      kind="done"
-      icon="check"
-      title="Kit Drone Sent"
-      demo
-      lines={[
-        'Drone ' + a.kit.drone + (kitNow ? ' · ' + kitNow : ''),
-        'Recorded here only. The drone is not commanded yet.',
-      ]}
-    />
+  const dispatchStatus = status === 'confirmed' && a.kit ? kitState(s, a, kitSpeed) : null;
+  const sent = a.kit ? (
+    <View style={st.sent}>
+      <Icon name="check" size={20} color={C.done} />
+      <View>
+        <Text style={st.sentTitle}>Drone {a.kit.drone} sent</Text>
+        <Text style={st.sentDetail}>Simulated dispatch{dispatchStatus ? ' · ' + dispatchStatus : ''}</Text>
+      </View>
+    </View>
   ) : null;
 
   let acts: ReactNode;
@@ -202,31 +186,18 @@ function AlertCard({
     const c = kitPick(s, a);
     acts = (
       <>
-        <View style={[st.steps, roomy && st.stepsRoomy]}>
-          {helpDone || (
-            <Step grow={roomy} icon="phone" title="Mark Help Called" lines={['Call the medical team first, then tap here']} onPress={() => actions.ack(a.id)} />
-          )}
-          {kitDone ||
-            (c ? (
-              <Step
-                grow={roomy}
-                icon="kit"
-                title="Send Kit Drone"
-                lines={[
-                  'Drone ' +
-                    c.d.id +
-                    ' is ' +
-                    (c.other ? 'closest' : 'the only live drone') +
-                    (c.m < NEAR_M ? ', already at the alert position' : kitSpeed ? ', about ' + etaText(c.m, kitSpeed) + ' away' : ''),
-                ]}
-                onPress={() => actions.act(a.id, 'kit', c.d.id)}
-              />
-            ) : (
-              <Step grow={roomy} kind="off" icon="kit" title="Send Kit Drone" lines={[pos ? 'No live drone with a position' : 'This alert has no position to fly to']} />
-            ))}
-        </View>
+        {sent || (
+          <View style={st.dispatch}>
+            <Pressable accessibilityRole="button" accessibilityState={{ disabled: !c }} disabled={!c}
+              onPress={() => c && actions.act(a.id, 'kit', c.d.id)}
+              style={(p) => [st.btn, c ? st.btnPri : st.unavailable, pressed(p)]}>
+              <Text style={[st.btnT, c && { color: C.accentInk }]}>Send Drone</Text>
+            </Pressable>
+            {!c && <Text style={st.note}>{pos ? 'No drone available' : 'No alert position'}</Text>}
+          </View>
+        )}
         <View style={st.foot}>
-          <LinkButton onPress={() => actions.act(a.id, 'undo')}>{a.help || a.kit ? 'Start Over' : 'Undo'}</LinkButton>
+          <LinkButton onPress={() => actions.act(a.id, 'undo')}>Undo</LinkButton>
           <Pressable accessibilityRole="button" onPress={() => actions.act(a.id, 'close')} style={(p) => [st.btn, st.btnSm, pressed(p)]}>
             <Text style={[st.btnT, { fontSize: 14 }]}>Close Alert</Text>
           </Pressable>
@@ -236,14 +207,7 @@ function AlertCard({
   } else if (status === 'closed') {
     acts = (
       <>
-        {helpDone || kitDone ? (
-          <View style={[st.steps, roomy && st.stepsRoomy]}>
-            {helpDone}
-            {kitDone}
-          </View>
-        ) : (
-          <Text style={st.note}>Closed without a recorded intervention.</Text>
-        )}
+        {sent}
         <LinkButton onPress={() => actions.act(a.id, 'undo')}>Reopen</LinkButton>
       </>
     );
@@ -252,7 +216,7 @@ function AlertCard({
   }
 
   return (
-    <View style={[st.card, sel && st.cardSel]} accessibilityLabel={alertName(a) + ' ' + a.id + ', ' + STATES[status]}>
+    <View style={[st.card, sel && st.cardSel]} accessibilityLabel={alertName(a) + ', ' + cameraLabel(a) + ', ' + STATES[status]}>
       <Pressable
         accessibilityRole="button"
         accessibilityState={{ selected: sel }}
@@ -274,32 +238,21 @@ function AlertCard({
             </View>
           </View>
           <Text style={st.meta}>
-            {a.camera_test ? 'Camera' : 'Drone'} {a.drone} {'·'} runner #{a.track} {'·'} {hms(a.time)}
+            {cameraLabel(a)}
           </Text>
         </View>
       </Pressable>
       <View style={st.tiles}>
         <Tile roomy={roomy} value={String(a.conf)} unit="%" label={a.camera_test ? 'person confidence' : 'confidence'} />
-        <Tile roomy={roomy} value={a.camera_test ? '—' : a.dist.toFixed(1)} unit={a.camera_test ? undefined : 'M'} label="distance" />
-        <Tile roomy={roomy} value={a.camera_test ? '—' : Math.round(a.bearing) + '°'} label="bearing" />
+        <Tile roomy={roomy} value={a.dist.toFixed(1)} unit="M" label="distance" />
+        <Tile roomy={roomy} value={Math.round(a.bearing) + '°'} label="bearing" />
         <Tile
           roomy={roomy}
-          value={pos ? (a.here ? 'Laptop' : a.gps ? 'GPS' : 'Manual') : 'None'}
+          value={pos ? (a.simulated_location || a.sim ? 'Simulated' : a.here ? 'Laptop' : a.gps ? 'GPS' : 'Manual') : 'None'}
           label={pos ? a.lat.toFixed(5) + ', ' + a.lon.toFixed(5) : 'no position sent'}
           oneLine={pos}
         />
       </View>
-      <Text style={st.note}>
-        {pos
-          ? a.here
-            ? "Position is the station laptop's location" +
-              (a.acc != null ? ' (within ' + accText(a.acc) + ')' : '') +
-              ", where the test camera is. It is not the runner's measured spot."
-            : a.gps
-              ? "Position is the drone's GPS when it reported, not the runner's confirmed spot."
-              : 'Position was typed in on the drone, not measured.'
-          : 'No position was sent with this alert, so it has no pin on the map.'}
-      </Text>
       {acts}
     </View>
   );
@@ -319,50 +272,6 @@ function Tile({ value, unit, label, roomy, oneLine }: { value: string; unit?: st
   );
 }
 
-function Step({
-  icon,
-  title,
-  lines,
-  kind,
-  demo,
-  grow,
-  onPress,
-}: {
-  grow?: boolean;
-  icon: IconName;
-  title: string;
-  lines: string[];
-  kind?: 'done' | 'off';
-  demo?: boolean;
-  onPress?: () => void;
-}) {
-  const fg = kind === 'done' ? C.done : kind === 'off' ? C.text2 : C.washText;
-  const sub = kind === 'done' ? C.doneSub : kind === 'off' ? C.text2 : C.washSub;
-  const bg = kind === 'done' ? C.doneWash : kind === 'off' ? C.tile : C.wash;
-  const body = (
-    <>
-      <Icon name={icon} size={20} color={fg} />
-      <View style={{ flex: 1 }}>
-        <View style={st.stepTitle}>
-          <Text style={[st.stepB, { color: fg }]}>{title}</Text>
-          {demo ? <Tag>DEMO</Tag> : null}
-        </View>
-        {lines.map((l) => (
-          <Text key={l} style={[st.stepS, { color: sub }]}>
-            {l}
-          </Text>
-        ))}
-      </View>
-    </>
-  );
-  if (!onPress) return <View style={[st.step, grow && st.stepGrow, { backgroundColor: bg }]}>{body}</View>;
-  return (
-    <Pressable accessibilityRole="button" onPress={onPress} style={(p) => [st.step, grow && st.stepGrow, { backgroundColor: bg }, pressed(p)]}>
-      {body}
-    </Pressable>
-  );
-}
-
 function LinkButton({ children, onPress }: { children: string; onPress: () => void }) {
   return (
     <Pressable accessibilityRole="button" onPress={onPress} hitSlop={4} style={(p) => [st.link, pressed(p)]}>
@@ -373,7 +282,6 @@ function LinkButton({ children, onPress }: { children: string; onPress: () => vo
 
 function EarlierRow({ a, first, onPick }: { a: Alert; first: boolean; onPick: (key: string) => void }) {
   const d = a.status === 'dismissed';
-  const what = d ? 'False alarm' : [a.help ? 'Help called' : '', a.kit ? 'Kit drone sent' : ''].filter(Boolean).join(' · ') || 'Closed, nothing recorded';
   return (
     <Pressable accessibilityRole="button" onPress={() => onPick('a' + a.id)} style={(p) => [st.row, pressed(p)]}>
       {first ? null : <View style={st.rowLine} />}
@@ -383,8 +291,7 @@ function EarlierRow({ a, first, onPick }: { a: Alert; first: boolean; onPick: (k
       <View style={st.tt}>
         <AlertTitle a={a} size={16} />
         <Text style={st.meta}>
-          {a.camera_test ? 'Camera' : 'Drone'} {a.drone} {'·'} runner #{a.track} {'·'} {hms(a.time)} {'·'} {what}
-          {hasPos(a) ? '' : ' · No position'}
+          {cameraLabel(a)}
         </Text>
       </View>
       <Icon name="chev" size={18} color="#9a9aa2" />
@@ -414,9 +321,7 @@ const st = StyleSheet.create({
   icoSm: { width: 34, height: 34, borderRadius: 10 },
   tt: { flex: 1, gap: 2 },
   topRow: { flexDirection: 'row', alignItems: 'center', gap: 8 },
-  nm: { flexDirection: 'row', alignItems: 'center', flexWrap: 'wrap', columnGap: 8, rowGap: 2 },
   nmT: { color: C.text, fontWeight: '600' },
-  nmN: { color: C.text2, fontWeight: '400' },
   pill: { paddingVertical: 4, paddingHorizontal: 10, borderRadius: 999, backgroundColor: C.fill },
   pillT: { color: C.pillText, fontSize: 12, fontWeight: '700' },
   meta: { color: C.text2, fontSize: 13, fontVariant: ['tabular-nums'] },
@@ -432,13 +337,11 @@ const st = StyleSheet.create({
   btnPri: { backgroundColor: C.accent },
   btnSm: { flex: 0, minHeight: 44, paddingHorizontal: 18 },
   btnT: { color: '#fff', fontSize: 15, fontWeight: '600' },
-  steps: { gap: 8 },
-  stepsRoomy: { flexDirection: 'row' },
-  stepGrow: { flex: 1 },
-  step: { minHeight: 56, paddingVertical: 8, paddingHorizontal: 14, borderRadius: 16, flexDirection: 'row', alignItems: 'center', gap: 12 },
-  stepTitle: { flexDirection: 'row', alignItems: 'center', gap: 8 },
-  stepB: { fontSize: 15, fontWeight: '600' },
-  stepS: { fontSize: 12.5, lineHeight: 17 },
+  dispatch: { gap: 4 },
+  unavailable: { opacity: 0.5 },
+  sent: { minHeight: 52, padding: 10, borderRadius: 16, flexDirection: 'row', alignItems: 'center', gap: 10, backgroundColor: C.doneWash },
+  sentTitle: { color: C.done, fontSize: 15, fontWeight: '600' },
+  sentDetail: { color: C.doneSub, fontSize: 13 },
   foot: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 8 },
   link: { alignSelf: 'flex-start', minHeight: 44, paddingHorizontal: 6, justifyContent: 'center' },
   linkT: { color: C.washText, fontSize: 14, fontWeight: '600' },

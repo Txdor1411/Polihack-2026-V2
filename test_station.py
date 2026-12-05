@@ -1,5 +1,6 @@
 """Teste pentru deciziile operatorului din statia de baza (fara retea, fara harta).   python -m unittest"""
 import json
+import math
 import os
 import tempfile
 import unittest
@@ -37,9 +38,27 @@ class AlertActions(unittest.TestCase):
         self.assertTrue(self.act("undo"))                    # redeschide si pastreaza ce s-a notat
         self.assertEqual(self.alert["status"], "confirmed")
         self.assertTrue(self.alert["help"])
-        self.assertTrue(self.act("undo"))                    # de la capat
+        self.assertTrue(self.act("undo"))                    # retrage trimiterea, pastreaza confirmarea
+        self.assertEqual(self.alert["status"], "confirmed")
+        self.assertIsNone(self.alert["kit"])
+        self.assertTrue(self.act("undo"))
         self.assertEqual(self.alert["status"], "review")
         self.assertFalse(self.alert["ack"])
+        self.assertIsNone(self.alert["kit"])
+
+    def test_one_dispatch_per_drone_and_retries_preserve_timestamp(self):
+        self.assertTrue(self.act("confirm"))
+        self.assertTrue(self.act("kit", 2))
+        sent = self.alert["kit"].copy()
+        self.assertTrue(self.act("kit", 2))
+        self.assertEqual(sent, self.alert["kit"])
+        base_station.handle_packet(Packet(MSG_FALLEN, 1, lat=46.77, lon=23.59).pack())
+        second = base_station.STATE["alerts"][0]["id"]
+        self.assertTrue(base_station.alert_action(second, "confirm"))
+        self.assertFalse(base_station.alert_action(second, "kit", 2))
+        self.assertTrue(self.act("close"))
+        self.assertTrue(base_station.alert_action(second, "kit", 2))
+        self.assertTrue(self.act("undo"))
         self.assertIsNone(self.alert["kit"])
 
     def test_false_alarm_and_undo(self):
@@ -72,22 +91,35 @@ class LaptopLocation(unittest.TestCase):
     def camera(self, kind=MSG_STATUS, **kw):
         base_station.handle_packet(Packet(kind, 240, 1, FLAG_CAMERA_TEST, **kw).pack())
 
-    def test_without_a_location_the_camera_has_no_position(self):
+    def assert_simulated_offset(self, alert, lat, lon):
+        north = math.radians(alert["lat"] - lat) * 6371000
+        east = math.radians(alert["lon"] - lon) * 6371000 * math.cos(math.radians(lat))
+        self.assertAlmostEqual(math.hypot(north, east), alert["dist"], delta=0.1)
+        angle_error = (math.degrees(math.atan2(east, north)) - alert["bearing"] + 180) % 360 - 180
+        self.assertAlmostEqual(angle_error, 0, delta=0.1)
+        self.assertTrue(alert["simulated_location"])
+        self.assertFalse(alert["gps"])
+
+    def test_camera_alert_without_location_uses_course_for_simulation(self):
         self.camera(MSG_ARM_UP, track_id=3, conf_pct=88)
         a = base_station.STATE["alerts"][0]
-        self.assertEqual((a["lat"], a["lon"], a["here"], a["acc"]), (0, 0, "", None))
+        lon, lat = base_station.ROUTE_CENTER
+        self.assert_simulated_offset(a, lat, lon)
+        saved = a.copy()
+        base_station.fill_demo_location(a)
+        self.assertEqual(a, saved)
 
     def test_camera_and_its_new_alerts_take_the_laptop_location(self):
-        self.camera(MSG_ARM_UP, track_id=3, conf_pct=88)                         # inainte: ramane fara pozitie
+        self.camera(MSG_ARM_UP, track_id=3, conf_pct=88)
+        first = base_station.STATE["alerts"][0].copy()
         self.assertTrue(base_station.set_here(46.7712, 23.6236, 31.6))
         self.camera()
         self.camera(MSG_ARM_UP, track_id=4, conf_pct=91)
         d = base_station.STATE["drones"][240]
         new, old = base_station.STATE["alerts"]
         self.assertEqual((d["lat"], d["lon"], d["here"]), (46.7712, 23.6236, "browser"))
-        self.assertEqual((new["lat"], new["lon"], new["here"], new["acc"]), (46.7712, 23.6236, "browser", 32))
-        self.assertFalse(new["gps"])                                             # nu e o pozitie masurata de drona
-        self.assertEqual((old["lat"], old["lon"], old["here"]), (0, 0, ""))
+        self.assert_simulated_offset(new, 46.7712, 23.6236)
+        self.assertEqual(old, first)
         base_station.clear_here()
         self.camera()
         self.assertEqual(base_station.STATE["drones"][240]["lat"], 0)
