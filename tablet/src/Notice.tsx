@@ -3,7 +3,7 @@ import { AccessibilityInfo, Animated, Easing, Pressable, StyleSheet, Text, View 
 import { pressed } from './bits';
 import { Glass } from './Glass';
 import { Icon } from './Icon';
-import { alertKey, alertName, cameraLabel, type Alert } from './station';
+import { alertKey, alertName, droneLabel, type Alert } from './station';
 import { C } from './theme';
 
 // Nota de alerta noua: cat timp panoul de alerte e strans, o alerta noua creste din clopotel ca un card mic de sticla,
@@ -80,7 +80,7 @@ export function AlertNotice({ a, more, width, right, top, origin, onOpen, onConf
       swap.setValue(0);
       Animated.timing(swap, { toValue: 1, duration: 280, easing: OUT, useNativeDriver: true }).start();
     }
-    if (key) AccessibilityInfo.announceForAccessibility('New alert: ' + alertName(last.current!) + ', ' + cameraLabel(last.current!) + ', to review.');
+    if (key) AccessibilityInfo.announceForAccessibility('New alert: ' + alertName(last.current!) + ', ' + droneLabel(last.current!) + ', to review.');
     prev.current = key;
   }, [key, swap, reduce]);
 
@@ -100,7 +100,7 @@ export function AlertNotice({ a, more, width, right, top, origin, onOpen, onConf
         <Animated.View style={[st.body, { opacity: Animated.multiply(swap, p.interpolate({ inputRange: [0, 0.45, 1], outputRange: [0, 0, 1], extrapolate: 'clamp' })) }]}>
           <Pressable
             accessibilityRole="button"
-            accessibilityLabel={'New alert: ' + alertName(al) + ', ' + cameraLabel(al) + ', to review'}
+            accessibilityLabel={'New alert: ' + alertName(al) + ', ' + droneLabel(al) + ', to review'}
             accessibilityHint="Opens it in the alerts panel"
             onPress={() => onOpen(al)}
             style={(s) => [st.head, pressed(s)]}>
@@ -109,7 +109,7 @@ export function AlertNotice({ a, more, width, right, top, origin, onOpen, onConf
             </View>
             <View style={st.tt}>
               <Text style={st.nmT} numberOfLines={1}>{alertName(al)}</Text>
-              <Text style={st.meta} numberOfLines={1}>{cameraLabel(al)}</Text>
+              <Text style={st.meta} numberOfLines={1}>{droneLabel(al)}</Text>
             </View>
             <Icon name="chev" size={18} color="#9a9aa2" />
           </Pressable>

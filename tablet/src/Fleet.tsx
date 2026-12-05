@@ -1,9 +1,9 @@
 import { useEffect, useRef, type ComponentRef, useState, type ReactNode } from 'react';
 import { Platform, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import Svg, { Path } from 'react-native-svg';
-import { CircleButton, Empty, Group, pressed, Tag, Title, Unit } from './bits';
+import { CircleButton, Empty, Group, pressed, Title, Unit } from './bits';
 import { Icon } from './Icon';
-import { cameraLabel, hasPos, lost, type Drone, type MapInfo, type StationState } from './station';
+import { droneLabel, hasPos, lost, type Drone, type MapInfo, type StationState } from './station';
 import { C } from './theme';
 
 type Props = {
@@ -20,8 +20,6 @@ type Props = {
 
 const BASE_LEGEND: MapInfo['legend'] = [
   { k: 'drone', t: 'Drone' },
-  { k: 'r', t: 'Alert to review' },
-  { k: 'c', t: 'Confirmed alert' },
 ];
 
 export function FleetPanel({ s, selected, legend, station, reveal, bottomPad, onPick, onCollapse, onChangeStation }: Props) {
@@ -132,8 +130,7 @@ function DroneRow({ s, d, first, sel, onPick }: { s: StationState; d: Drone; fir
         ),
         job ? (
           <View style={st.batt}>
-            {txt('Sent to ' + cameraLabel(job))}
-            <Tag>DEMO</Tag>
+            {txt('Sent to ' + droneLabel(job))}
           </View>
         ) : low ? (
           txt('Low battery', C.review)
@@ -155,8 +152,7 @@ function DroneRow({ s, d, first, sel, onPick }: { s: StationState; d: Drone; fir
       </View>
       <View style={st.tt}>
         <View style={st.nm}>
-          <Text style={st.nmT}>{d.camera_test ? 'Camera' : 'Drone'} {d.id}</Text>
-          {d.sim ? <Tag>SIM</Tag> : null}
+          <Text style={st.nmT}>Drone {d.id}</Text>
         </View>
         {/* segmentele trec pe randul urmator intregi; linia despartitoare de la inceput de rand ramane ascunsa */}
         <View style={st.segs}>

@@ -72,7 +72,7 @@ type Pos = { lat: number; lon: number };
 export const hasPos = (o: Pos) => !!(o.lat || o.lon) && Math.abs(o.lat) <= 90 && Math.abs(o.lon) <= 180;
 export const lost = (s: StationState, d: Drone) => s.now - d.seen >= 6;
 export const isOpen = (a: Alert) => a.status === 'review' || a.status === 'confirmed';
-export const cameraLabel = (a: Alert) => 'Camera ' + a.drone;
+export const droneLabel = (a: Alert) => 'Drone ' + a.drone;
 export const alertName = (a: Alert) => NAMES[a.kind] || 'Alert';
 // O alerta, recunoscuta si dupa o repornire a statiei (numerele ei o iau atunci de la 1).
 export const alertKey = (a: Alert) => a.id + ':' + a.time;

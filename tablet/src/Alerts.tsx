@@ -1,9 +1,9 @@
-import { useEffect, useRef, type ComponentRef, type ReactNode } from 'react';
+import { useEffect, useState, useRef, type ComponentRef, type ReactNode } from 'react';
 import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
-import { CircleButton, Empty, Group, pressed, Title, Unit } from './bits';
+import { CircleButton, Empty, pressed, Title, Unit } from './bits';
 import { Icon } from './Icon';
 import {
-  cameraLabel,
+  droneLabel,
   alertName,
   hasPos,
   hms,
@@ -40,8 +40,9 @@ export function AlertsPanel({ s, linkOk, selected, kitSpeed, roomy, reveal, bott
   const live = dr.filter((d) => !lost(s, d)).length;
   const rev = s.alerts.filter((a) => a.status === 'review').length;
   // sus: alertele care asteapta o decizie si cea aleasa; restul, mai jos, pe un rand fiecare
-  const top = s.alerts.filter((a) => isOpen(a) || selected === 'a' + a.id);
-  const rest = s.alerts.filter((a) => !isOpen(a) && selected !== 'a' + a.id);
+  const [historyOpen, setHistoryOpen] = useState(false);
+  const top = s.alerts.filter(isOpen);
+  const rest = s.alerts.filter((a) => !isOpen(a));
 
   const scroll = useRef<ComponentRef<typeof ScrollView>>(null);
   const ys = useRef<Record<string, number>>({});
@@ -101,14 +102,13 @@ export function AlertsPanel({ s, linkOk, selected, kitSpeed, roomy, reveal, bott
         ))}
         {rest.length ? (
           <>
-            <Text style={st.sec} accessibilityRole="header">
-              Earlier
-            </Text>
-            <Group>
-              {rest.map((a, i) => (
-                <EarlierRow key={a.id} a={a} first={!i} onPick={onPick} />
-              ))}
-            </Group>
+            <Pressable accessibilityRole="button" accessibilityState={{ expanded: historyOpen }}
+              onPress={() => setHistoryOpen(!historyOpen)} style={{ minHeight: 44, justifyContent: 'center' }}>
+              <Text style={st.sec}>History ({rest.length}) {historyOpen ? '▾' : '▸'}</Text>
+            </Pressable>
+            {historyOpen && rest.map((a) => selected === 'a' + a.id
+              ? <AlertCard key={a.id} s={s} a={a} sel roomy={roomy} kitSpeed={kitSpeed} onPick={onPick} actions={actions} />
+              : <EarlierRow key={a.id} a={a} first onPick={onPick} />)}
           </>
         ) : null}
       </ScrollView>
@@ -165,7 +165,7 @@ function AlertCard({
       <Icon name="check" size={20} color={C.done} />
       <View>
         <Text style={st.sentTitle}>Drone {a.kit.drone} sent</Text>
-        <Text style={st.sentDetail}>Simulated dispatch{dispatchStatus ? ' · ' + dispatchStatus : ''}</Text>
+        {dispatchStatus && <Text style={st.sentDetail}>{dispatchStatus}</Text>}
       </View>
     </View>
   ) : null;
@@ -216,11 +216,11 @@ function AlertCard({
   }
 
   return (
-    <View style={[st.card, sel && st.cardSel]} accessibilityLabel={alertName(a) + ', ' + cameraLabel(a) + ', ' + STATES[status]}>
+    <View style={[st.card, sel && st.cardSel]} accessibilityLabel={alertName(a) + ', ' + droneLabel(a) + ', ' + STATES[status]}>
       <Pressable
         accessibilityRole="button"
         accessibilityState={{ selected: sel }}
-        accessibilityHint={pos ? 'Shows it on the map' : 'No position, not on the map'}
+        accessibilityHint="Selects this alert"
         onPress={() => onPick('a' + a.id)}
         style={(p) => [st.cardHead, pressed(p)]}>
         <View style={[st.ico, { backgroundColor: ico.bg }]}>
@@ -238,7 +238,7 @@ function AlertCard({
             </View>
           </View>
           <Text style={st.meta}>
-            {cameraLabel(a)}
+            {droneLabel(a)}
           </Text>
         </View>
       </Pressable>
@@ -248,9 +248,8 @@ function AlertCard({
         <Tile roomy={roomy} value={Math.round(a.bearing) + '°'} label="bearing" />
         <Tile
           roomy={roomy}
-          value={pos ? (a.simulated_location || a.sim ? 'Simulated' : a.here ? 'Laptop' : a.gps ? 'GPS' : 'Manual') : 'None'}
-          label={pos ? a.lat.toFixed(5) + ', ' + a.lon.toFixed(5) : 'no position sent'}
-          oneLine={pos}
+          value={pos ? a.lat.toFixed(5) + ', ' + a.lon.toFixed(5) : '—'}
+          label="Coordinates"
         />
       </View>
       {acts}
@@ -291,7 +290,7 @@ function EarlierRow({ a, first, onPick }: { a: Alert; first: boolean; onPick: (k
       <View style={st.tt}>
         <AlertTitle a={a} size={16} />
         <Text style={st.meta}>
-          {cameraLabel(a)}
+          {droneLabel(a)}
         </Text>
       </View>
       <Icon name="chev" size={18} color="#9a9aa2" />

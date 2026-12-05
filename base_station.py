@@ -301,10 +301,10 @@ code{font:12px var(--mono);color:var(--text3)}
 .meta.fl{display:flex;flex-wrap:wrap;column-gap:17px;row-gap:3px;overflow:hidden}
 .meta.fl .seg{position:relative;margin-left:-17px;padding-left:17px;white-space:nowrap}
 .meta.fl .seg::before{content:"";position:absolute;left:8px;top:50%;width:1px;height:12px;margin-top:-6px;background:rgba(255,255,255,.18)}
-.tiles{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
+.history-toggle{width:100%;text-align:left;min-height:44px;background:transparent;color:var(--text2);font-weight:600}.tiles{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
 .tile{min-width:0;background:var(--tile);border-radius:12px;padding:9px 12px}
 .tile b{display:block;font-size:17px;font-weight:600}.tile small{display:block;color:var(--text2);font-size:12.5px;overflow-wrap:anywhere}
-.tile small.nw{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.coords b{overflow-wrap:anywhere;font-variant-numeric:tabular-nums}.tile small.nw{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .note{color:var(--text3);font-size:13px}
 p,.step small,.pip-msg,.notice{text-wrap:pretty}
 .acts{display:grid;grid-template-columns:1fr 1fr;gap:8px}
@@ -421,9 +421,6 @@ pre{margin:4px 0 2px;padding:8px 10px;border-radius:12px;background:var(--card);
 .mk.pt.access i{border-color:#215d3f;border-radius:3px}.mk.pt.sector i{display:none}
 .mk.pt span{left:20px;top:50%;transform:translateY(-50%);padding:3px 9px;font-size:12px}
 .mk.pt.sector span{left:50%;transform:translate(-50%,-50%)}.mk.pt.flip span{left:auto;right:20px}
-.kitchip .tag,.meta .tag{margin-left:7px}
-.kitchip{pointer-events:none;white-space:nowrap;padding:6px 12px;border-radius:999px;background:rgba(34,35,39,.92);border:1px solid rgba(255,255,255,.14);
- color:#fff;font:600 13px/1.3 var(--font);box-shadow:0 4px 12px rgba(0,0,0,.35)}
 /* --- bara de file (doar pe ecrane inguste) --- */
 #tabs{display:none;position:fixed;z-index:5;left:50%;bottom:16px;transform:translateX(-50%);gap:4px;padding:6px;border-radius:36px}
 /* fila aleasa: o lentila de sticla care aluneca de la o fila la alta (--tab = 0, 1, 2) */
@@ -506,7 +503,7 @@ body.embed #s-notes{margin-top:var(--emb-n,0px)}
 <button class="round collapse" aria-label="Collapse fleet panel" title="Collapse" onclick="panel('fleet',false)"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M15 6l-6 6 6 6"/></svg></button></header>
 <div class="scroll"><div id="dlist"></div>
 <div id="here"></div>
-<ul class="legend" id="legend" aria-label="Map legend"><li><i class="lg"></i>Drone</li><li><i class="lg r"></i>Alert to review</li><li><i class="lg c"></i>Confirmed alert</li></ul>
+<ul class="legend" id="legend" aria-label="Map legend"><li><i class="lg"></i>Drone</li></ul>
 <div id="routeacts"></div>
 <details class="radio"><summary>Last Radio Packets</summary><pre id="raw"></pre></details></div>
 </section>
@@ -786,7 +783,7 @@ function legend(cls,text){const li=document.createElement('li');
  li.lastChild.textContent=text;$('legend').appendChild(li);}
 async function loadRoute(){let g;
  try{const r=await fetch(CFG.route);if(!r.ok)throw 0;g=await r.json();}
- catch(e){kitLayers();return;}
+ catch(e){return;}
  const role=f=>(f.properties||{}).role,lines=g.features.filter(f=>f.geometry.type==='LineString');
  const main=lines.find(f=>role(f)==='route')||lines[0];
  map.addSource('route',{type:'geojson',data:g});
@@ -801,7 +798,7 @@ async function loadRoute(){let g;
  g.features.forEach(f=>{const p=f.properties||{},c=f.geometry.coordinates;
   if(f.geometry.type==='Point')label(c,p.role==='access'?'access':'',p.name||'');
   else if(p.role==='no_volunteers'){const n=p.name||'No-volunteer sector';label(c[Math.floor(c.length/2)],'sector',n);legend('sector',n+' \u00b7 '+lineKm(c));}});
- kitLayers();if(fx&&fx.trees)fx.trees.refresh();if(main&&!userMoved)fitRoute(0);}
+ if(fx&&fx.trees)fx.trees.refresh();if(main&&!userMoved)fitRoute(0);}
 
 // ---------- drone si alerte pe harta ----------
 function hasPos(o){return (o.lat||o.lon)&&Math.abs(o.lat)<=90&&Math.abs(o.lon)<=180;}
@@ -818,13 +815,24 @@ function upsert(key,o,cls,inner,chip,z){
  const el=m.getElement(),box=el.firstChild,c='mk '+cls+(selected===key?' sel':''),sig=c+'|'+inner+'|'+chip;
  el.style.zIndex=selected===key?5:z;if(box._sig===sig)return;box._sig=sig;
  box.className=c;box.firstChild.innerHTML=inner;box.lastChild.textContent=chip;box.lastChild.hidden=!chip;}
+// Allow ten metres for GPS rounding and small deviations along the course.
+function onRoute(d){
+ const xScale=111320*Math.cos(d.lat*Math.PI/180),yScale=111320;
+ for(let i=1;i<routeCoords.length;i++){
+  const [lon,lat]=routeCoords[i-1],[nextLon,nextLat]=routeCoords[i];
+  const x=(d.lon-lon)*xScale,y=(d.lat-lat)*yScale,dx=(nextLon-lon)*xScale,dy=(nextLat-lat)*yScale;
+  const length=dx*dx+dy*dy,t=length?Math.max(0,Math.min(1,(x*dx+y*dy)/length)):0;
+  if(Math.hypot(x-t*dx,y-t*dy)<=10)return true;
+ }
+ return false;
+}
 function drawMarkers(s){if(!map)return;const keep={};
- Object.values(s.drones).forEach(d=>{const L=lost(s,d);keep['d'+d.id]=1;
-  upsert('d'+d.id,d,'drone'+(L?' lost':''),String(d.id),[d.camera_test?'Camera':'',d.sim?'SIM':'',L?'No signal':''].filter(Boolean).join(' \u00b7 '),2);});
- s.alerts.forEach(a=>{keep['a'+a.id]=1;
-  upsert('a'+a.id,a,'alert '+a.status,ic(a.kind==='X_SIGN'?'x':'bang'),cameraLabel(a)+(a.simulated_location||a.sim?' \u00b7 SIM':''),a.status==='review'||a.status==='confirmed'?3:1);});
+ Object.values(s.drones).forEach(d=>{
+  if(d.camera_test||lost(s,d)||!hasPos(d)||!onRoute(d))return;
+  keep['d'+d.id]=1;
+  upsert('d'+d.id,d,'drone',String(d.id),'',2);});
  Object.keys(markers).forEach(k=>{if(!keep[k]){markers[k].remove();delete markers[k];}});
- declutter();drawKit(s);}
+ declutter();}
 // Etichetele nu stau peste marcaje. Eticheta unei drone sau alerte se ascunde cat timp e sub bulina altui marcaj (a dronei,
 // si sub eticheta unei alerte); marcajul selectat si-o pastreaza. Eticheta unui punct de pe traseu trece pe partea cealalta
 // sau, daca nici acolo nu are loc, se ascunde.
@@ -845,10 +853,9 @@ function declutter(){if(!map)return;const box=map.getContainer(),R=n=>n.getBound
 // ---------- drona cu trusa: linie de la drona aleasa pana la alerta ----------
 // Statia doar noteaza trimiterea (nu comanda drona). Linia si timpul estimat se calculeaza din pozitiile primite pe radio.
 const NEAR_M=15;
-let kitReady=false,kitSeen={},kitChips={};
+
 function etaParts(m){const sec=Math.max(10,Math.round(m/CFG.kitSpeed/10)*10);return [Math.floor(sec/60),sec%60];}
 function etaText(m){const p=etaParts(m);return [p[0]?p[0]+' min':'',p[1]?p[1]+' s':''].filter(Boolean).join(' ');}
-function etaHTML(m){const p=etaParts(m);return [p[0]?p[0]+'<span class="u">MIN</span>':'',p[1]?p[1]+'<span class="u">S</span>':''].filter(Boolean).join(' ');}
 // Drona propusa pentru trusa: cea mai apropiata drona activa cu pozitie, de preferat alta decat cea care a semnalat.
 // O camera de test nu e drona: nu duce trusa.
 function kitPick(s,a){if(!hasPos(a))return null;let best=null;
@@ -857,56 +864,22 @@ function kitPick(s,a){if(!hasPos(a))return null;let best=null;
   if(!best||(other&&!best.other)||(other===best.other&&m<best.m))best={d,m,other};});
  return best;}
 function kitState(s,a){const d=s.drones[a.kit.drone];
- if(!d||lost(s,d))return {t:'no signal',h:'no signal'};
- if(!hasPos(d)||!hasPos(a))return {t:'no position',h:'no position'};
- const m=meters(d,a);return m<NEAR_M?{t:'at the alert position',h:'arrived'}:{t:'about '+etaText(m)+' away',h:etaHTML(m)+' away'};}
-function kitLayers(){if(kitReady||!map)return;
- map.addSource('kit',{type:'geojson',data:{type:'FeatureCollection',features:[]}});
- map.addLayer({id:'kit-casing',type:'line',source:'kit',layout:{'line-cap':'round'},paint:{'line-color':'#0a1a2f','line-width':8,'line-opacity':.6}},'a-top');
- map.addLayer({id:'kit-line',type:'line',source:'kit',layout:{'line-cap':'round'},paint:{'line-color':'#a9ccff','line-width':4,'line-dasharray':[0.2,2]}},'a-top');
- map.on('moveend',()=>{if(lastState)drawKit(lastState);});
- kitReady=true;if(lastState)drawKit(lastState);}
-// Loc pentru eticheta pe linia drona-alerta: primul punct din zona libera in care nu acopera alt marcaj sau alta eticheta.
-// Daca nu exista, eticheta ramane ascunsa (timpul estimat apare oricum pe card).
-function kitSpot(el,d,a){const mr=map.getContainer().getBoundingClientRect(),fr=$('stage').getBoundingClientRect(),w=el.offsetWidth/2+6,h=el.offsetHeight/2+4;
- const boxes=[...map.getContainer().querySelectorAll('.mk i,.mk span')].filter(n=>n.style.visibility!=='hidden').map(n=>n.getBoundingClientRect()).filter(r=>r.width);
- for(const t of [el._t||.5,.5,.38,.62,.27,.73]){const ll=[d.lon+(a.lon-d.lon)*t,d.lat+(a.lat-d.lat)*t],p=map.project(ll),x=p.x+mr.left,y=p.y+mr.top;
-  if(x-w<fr.left||x+w>fr.right||y-h<fr.top||y+h>fr.bottom)continue;        // doar in zona libera dintre panouri
-  if(!boxes.some(r=>x+w>r.left&&x-w<r.right&&y+h>r.top&&y-h<r.bottom)){el._t=t;return ll;}}
- return null;}
-function drawKit(s){if(!kitReady||!map)return;const now=performance.now(),feats=[],keep={};let moving=false;
- s.alerts.forEach(a=>{if(!a.kit||a.status!=='confirmed'||!hasPos(a))return;
-  const d=s.drones[a.kit.drone];if(!d||!hasPos(d))return;
-  const k=a.id;keep[k]=1;if(!kitSeen[k])kitSeen[k]=now;
-  // la prima aparitie linia se intinde de la drona spre alerta
-  const x=reduce?1:Math.min(1,(now-kitSeen[k])/900),f=1-Math.pow(1-x,4);if(x<1)moving=true;
-  const end=[d.lon+(a.lon-d.lon)*f,d.lat+(a.lat-d.lat)*f];
-  feats.push({type:'Feature',properties:{},geometry:{type:'LineString',coordinates:[[d.lon,d.lat],end]}});
-  let c=kitChips[k];
-  if(!c){const el=document.createElement('div');el.className='kitchip';
-   c=kitChips[k]=new maplibregl.Marker({element:el,anchor:'center',opacityWhenCovered:'1'}).setLngLat(end).addTo(map);el.style.zIndex=4;}
-  const h='Drone '+d.id+' \u00b7 '+kitState(s,a).h+'<span class="tag">DEMO</span>',el=c.getElement();if(el._h!==h){el._h=h;el.innerHTML=h;}
-  // eticheta apare doar cand drona si alerta sunt destul de departe pe ecran si are un loc liber pe linie
-  const pa=map.project([d.lon,d.lat]),pb=map.project([a.lon,a.lat]);
-  const spot=x>=1&&Math.hypot(pa.x-pb.x,pa.y-pb.y)>=190?kitSpot(el,d,a):null;
-  if(spot)c.setLngLat(spot);el.style.visibility=spot?'visible':'hidden';});
- Object.keys(kitChips).forEach(k=>{if(!keep[k]){kitChips[k].remove();delete kitChips[k];delete kitSeen[k];}});
- map.getSource('kit').setData({type:'FeatureCollection',features:feats});
- if(moving)requestAnimationFrame(()=>{if(lastState)drawKit(lastState);});}
-
+ if(!d||lost(s,d))return 'no signal';
+ if(!hasPos(d)||!hasPos(a))return 'no position';
+ const m=meters(d,a);return m<NEAR_M?'at the alert position':'about '+etaText(m)+' away';}
 // ---------- panouri: alerte si flota ----------
 const STATES={review:'To Review',confirmed:'Confirmed',closed:'Closed',dismissed:'False Alarm'};
 const hms=t=>new Date(t*1000).toLocaleTimeString('en-GB');
 function isOpen(a){return a.status==='review'||a.status==='confirmed';}        // asteapta inca ceva de la operator
 function title(a){return NAMES[a.kind]||'Alert';}
-function cameraLabel(a){return 'Camera '+a.drone;}
+function droneLabel(a){return 'Drone '+a.drone;}
 // Inlocuieste continutul doar cand s-a schimbat si pastreaza focusul de la tastatura pe acelasi buton.
 function setHTML(el,h){if(el._h===h)return;const f=document.activeElement,k=f&&el.contains(f)?f.dataset.fk:null;
  el.innerHTML=h;el._h=h;if(!k)return;
  const n=el.querySelector('[data-fk="'+k+'"]')||el.querySelector('[data-fk^="'+k.split('-')[0]+'-"]');if(n)n.focus({preventScroll:true});}
 function card(s,a){const k='a'+a.id,pos=hasPos(a),st=a.status,sel=selected===k;let acts;
  const sent=a.kit?`<div class="step done">${ic('check')}<span><b>Drone ${a.kit.drone} sent</b>
-   <small>Simulated dispatch${st==='confirmed'?' \u00b7 '+kitState(s,a).t:''}</small></span></div>`:'';
+   ${st==='confirmed'?'<small>'+kitState(s,a)+'</small>':''}</span></div>`:'';
  if(st==='review')acts=`<div class="acts"><button class="btn pri" data-fk="${k}-1" onclick="act(${a.id},'confirm')">Confirm</button>
   <button class="btn" data-fk="${k}-2" onclick="act(${a.id},'dismiss')">False Alarm</button></div>`;
  else if(st==='confirmed'){const c=kitPick(s,a);
@@ -917,28 +890,28 @@ function card(s,a){const k='a'+a.id,pos=hasPos(a),st=a.status,sel=selected===k;l
  else if(st==='closed')acts=sent
   +`<button class="link" data-fk="${k}-3" onclick="act(${a.id},'undo')">Reopen</button>`;
  else acts=`<button class="link" data-fk="${k}-3" onclick="act(${a.id},'undo')">Undo</button>`;
- return `<article class="card ${sel?'sel':''}" data-key="${k}" aria-label="${title(a)}, ${cameraLabel(a)}, ${STATES[st]}">
- <button class="head" data-fk="${k}-0" aria-pressed="${sel}" title="${pos?'Show on the map':'No position, not on the map'}" onclick="pick('${k}',true)">
+ return `<article class="card ${sel?'sel':''}" data-key="${k}" aria-label="${title(a)}, ${droneLabel(a)}, ${STATES[st]}">
+ <button class="head" data-fk="${k}-0" aria-pressed="${sel}" title="Select alert" onclick="pick('${k}',true)">
  <span class="ico ${st}">${ic(st==='closed'?'check':a.kind==='X_SIGN'?'x':'bang')}</span>
  <span class="tt"><span class="top"><span class="nm">${title(a)}</span><span class="pill ${st}">${STATES[st]}</span></span>
- <span class="meta">${cameraLabel(a)}</span></span></button>
+ <span class="meta">${droneLabel(a)}</span></span></button>
  <div class="tiles"><div class="tile"><b>${a.conf}<span class="u">%</span></b><small>${a.camera_test?'person confidence':'confidence'}</small></div>
  <div class="tile"><b>${a.dist.toFixed(1)}<span class="u">M</span></b><small>distance</small></div>
  <div class="tile"><b>${Math.round(a.bearing)}°</b><small>bearing</small></div>
- <div class="tile"><b>${pos?(a.simulated_location||a.sim?'Simulated':a.here?'Laptop':a.gps?'GPS':'Manual'):'None'}</b><small>${pos?a.lat.toFixed(5)+', '+a.lon.toFixed(5):'no position sent'}</small></div></div>
+ <div class="tile coords"><b>${pos?a.lat.toFixed(5)+', '+a.lon.toFixed(5):'—'}</b><small>Coordinates</small></div></div>
  ${acts}</article>`;}
 function row(s,a){const k='a'+a.id,d=a.status==='dismissed';
  return `<button class="row" data-key="${k}" data-fk="${k}-0" onclick="pick('${k}',true)"><span class="ico ${d?'':'ok'}">${ic(d?(a.kind==='X_SIGN'?'x':'bang'):'check')}</span>
- <span class="tt"><span class="nm">${title(a)}</span><span class="meta">${cameraLabel(a)}</span></span>
+ <span class="tt"><span class="nm">${title(a)}</span><span class="meta">${droneLabel(a)}</span></span>
  <span class="go">${ic('chev')}</span></button>`;}
 function droneRow(s,d){const k='d'+d.id,L=lost(s,d),sel=selected===k,low=d.battery!==255&&d.battery<25,ago=Math.max(0,Math.round(s.now-d.seen));
  const job=s.alerts.find(a=>a.kit&&a.kit.drone===d.id&&a.status==='confirmed');
  const batt=d.battery===255?'Battery unknown':ic('batt')+d.battery+'<span class="u">%</span>';
  const seg=(h,c)=>'<span class="seg'+(c?' '+c:'')+'">'+h+'</span>';
  const what=L?seg('No signal','bad')+seg('last heard '+(ago<90?ago+' s':Math.round(ago/60)+' min')+' ago')
-  :seg(batt)+(job?seg('Sent to '+cameraLabel(job)+'<span class="tag">DEMO</span>'):low?seg('Low battery','warn'):seg(hasPos(d)?'Live':'No position'));
+  :seg(batt)+(job?seg('Sent to '+droneLabel(job)):low?seg('Low battery','warn'):seg(hasPos(d)?'Live':'No position'));
  return `<button class="row ${sel?'sel':''}" data-key="${k}" data-fk="${k}" aria-pressed="${sel}" title="${hasPos(d)?'Show on the map':'No position, not on the map'}" onclick="pick('${k}',true)">
- <span class="num ${L?'off':''}">${d.id}</span><span class="tt"><span class="nm">${d.camera_test?'Camera':'Drone'} ${d.id}${d.sim?'<span class="tag">SIM</span>':''}</span>
+ <span class="num ${L?'off':''}">${d.id}</span><span class="tt"><span class="nm">Drone ${d.id}</span>
  <span class="meta fl">${what}</span></span>${sel?'<span class="chk">'+ic('check')+'</span>':''}</button>`;}
 // ---------- locul laptopului, pentru camera de test ----------
 // camera_test.py nu trimite pozitie. Pe laptopul statiei (pagina deschisa pe localhost) operatorul poate da statiei locul
@@ -968,7 +941,7 @@ function hereHTML(s){const h=s.here,cam=Object.values(s.drones).find(d=>d.camera
  const err=hereErr?`<p class="note">${hereErr}</p>`:'';
  if(hereBusy)return `<div class="step off">${ic('pin')}<span><b>Reading Location\u2026</b><small>Allow it if the browser asks</small></span></div>`;
  if(!h)return `<button class="step" data-fk="here-1" onclick="hereAsk()">${ic('pin')}<span><b>Use This Laptop's Location</b>
-  <small>Places ${cam?'Camera '+cam.id:'the camera'} here for new simulated alerts</small></span></button>${err}`;
+  <small>Places ${cam?'Drone '+cam.id:'the drone'} here for new simulated alerts</small></span></button>${err}`;
  const from=h.src==='typed'?'Typed in when the station started':'From this browser'+(h.acc!=null?', within '+accText(h.acc):'');
  return `<div class="step done">${ic('check')}<span><b>Camera Placed at This Laptop</b><small>${from} \u00b7 ${h.lat.toFixed(5)}, ${h.lon.toFixed(5)}</small></span></div>
  <div class="foot"><button class="link" data-fk="here-1" onclick="hereAsk()">${h.src==='typed'?'Use Browser Location':'Update'}</button>
@@ -1003,6 +976,8 @@ function routeReset(){routePost({reset:true}).then(ok=>{if(ok)location.reload();
 function routeActs(s){if(!LOCAL||drawPts)return '';
  return '<button class="link" data-fk="route-1" onclick="drawStart()">Draw New Route</button>'
   +(s.drawn?'<button class="link" data-fk="route-2" onclick="routeReset()">Use the Original Route</button>':'');}
+let historyOpen=false;
+function toggleHistory(){historyOpen=!historyOpen;if(lastState)render(lastState);}
 function render(s){
  const dr=Object.values(s.drones).sort((a,b)=>a.id-b.id),live=dr.filter(d=>!lost(s,d)).length,rev=s.alerts.filter(a=>a.status==='review').length;
  $('st-al').innerHTML=rev+'<span class="u">'+(rev===1?'ALERT':'ALERTS')+'</span>';
@@ -1011,7 +986,7 @@ function render(s){
  $('open-alerts').setAttribute('aria-label','Open alerts panel'+(rev?', '+rev+' to review':''));
  document.title=(rev?'('+rev+') ':'')+'Runner Safety Base Station';
  // sus: alertele care asteapta o decizie si cea selectata; restul, mai jos, pe un rand fiecare
- const top=s.alerts.filter(a=>isOpen(a)||selected==='a'+a.id),rest=s.alerts.filter(a=>!isOpen(a)&&selected!=='a'+a.id);
+ const top=s.alerts.filter(isOpen),rest=s.alerts.filter(a=>!isOpen(a));
  let h='';
  // fara alerte statia nu spune "totul e in regula": spune doar ce stie (daca aude drone sau nu)
  if(!s.alerts.length)h=live?`<div class="empty"><span class="okc idle">${ic('bell')}</span><h3>No Alerts</h3>
@@ -1019,7 +994,10 @@ function render(s){
   :`<div class="empty"><span class="okc idle">${ic('drone')}</span><h3>No Drones Live</h3><p>Nothing can be detected until a drone reports in.</p></div>`;
  else if(!s.alerts.some(isOpen))h=`<div class="clear"><span class="okc">${ic('check')}</span>Nothing is waiting for a decision.</div>`;
  h+=top.map(a=>card(s,a)).join('');
- if(rest.length)h+='<h3 class="sec">Earlier</h3><div class="group">'+rest.map(a=>row(s,a)).join('')+'</div>';
+ if(rest.length){
+  h+=`<button class="history-toggle" data-fk="history" onclick="toggleHistory()" aria-expanded="${historyOpen}">History (${rest.length}) <span aria-hidden="true">${historyOpen?'▾':'▸'}</span></button>`;
+  if(historyOpen)h+=rest.map(a=>selected==='a'+a.id?card(s,a):row(s,a)).join('');
+ }
  setHTML($('alist'),h);
  setHTML($('dlist'),dr.length?'<div class="group">'+dr.map(d=>droneRow(s,d)).join('')+'</div>'
   :'<div class="empty soft"><h3>Waiting for the First Drone</h3><p>Drones appear here as soon as the station hears from them.</p></div>');
@@ -1057,7 +1035,7 @@ async function tick(){let s;try{s=await (await fetch('/api/state')).json();}catc
  toastSync(s);hereKeep(s);
  try{if(map&&map.loaded())drawMarkers(s);}catch(e){console.warn('map:',e);}
  if(vimg&&vidDown&&++vidTry%5===0)vimg.src=VSRC;          // fluxul video a cazut: mai incearca din 5 in 5 secunde
- if(s.alerts.length>lastAlert){if(lastAlert||s.alerts.length){beep();const a=s.alerts[0];$('say').textContent='New alert: '+title(a)+', '+cameraLabel(a)+', to review.';}
+ if(s.alerts.length>lastAlert){if(lastAlert||s.alerts.length){beep();const a=s.alerts[0];$('say').textContent='New alert: '+title(a)+', '+droneLabel(a)+', to review.';}
   lastAlert=s.alerts.length;}
  tellMap();}
 // ---------- nota de alerta noua: cat timp panoul de alerte nu se vede, alerta iese din clopotel ----------
@@ -1065,9 +1043,9 @@ async function tick(){let s;try{s=await (await fetch('/api/state')).json();}catc
 const TOAST_MS=12000,akey=a=>a.id+':'+a.time;let known=null,tq=[],tkey=null,ttimer=0;
 const alertsVisible=()=>matchMedia('(min-width:960px)').matches?!document.body.classList.contains('alerts-off'):document.body.dataset.tab==='alerts';
 function toastHTML(a,more){
- return `<button class="th" data-fk="t0" title="Open in the alerts panel" aria-label="${title(a)}, ${cameraLabel(a)}, to review. Opens it in the alerts panel" onclick="toastOpen(${a.id})">
+ return `<button class="th" data-fk="t0" title="Open in the alerts panel" aria-label="${title(a)}, ${droneLabel(a)}, to review. Opens it in the alerts panel" onclick="toastOpen(${a.id})">
  <span class="ico review">${ic(a.kind==='X_SIGN'?'x':'bang')}</span>
- <span class="tt"><span class="nm">${title(a)}</span><span class="meta">${cameraLabel(a)}</span></span>
+ <span class="tt"><span class="nm">${title(a)}</span><span class="meta">${droneLabel(a)}</span></span>
  <span class="go">${ic('chev')}</span></button>
  <div class="acts"><button class="btn pri" data-fk="t1" onclick="toastAct(${a.id},'confirm')">Confirm</button><button class="btn" data-fk="t2" onclick="toastAct(${a.id},'dismiss')">False Alarm</button></div>
  ${more?'<p class="tm">'+more+' more new alert'+(more>1?'s':'')+'</p>':''}`;}

@@ -11,7 +11,6 @@ Tableta are nevoie doar de adresa statiei (portul 8000): imaginea camerei trece 
 in aceeasi retea. Ctrl+C opreste tot. Doar biblioteca standard. Statia merge cu Python-ul cu care ati pornit demo.py;
 detectia, cu cel din .venv, daca exista (camera_test.py cere Python 3.10 sau mai nou)."""
 import argparse
-import json
 import os
 import queue
 import signal
@@ -87,22 +86,6 @@ def listening(port):
         s.close()
 
 
-def route_center(port):
-    """Centrul traseului pe care il arata statia acum (cel din fisier sau cel desenat in pagina): lat, lon."""
-    with urllib.request.urlopen(f"http://127.0.0.1:{port}/route.geojson", timeout=2) as r:
-        pts = [c for ft in json.load(r)["features"] if ft["geometry"]["type"] == "LineString"
-               for c in ft["geometry"]["coordinates"]]
-    return sum(p[1] for p in pts) / len(pts), sum(p[0] for p in pts) / len(pts)
-
-
-def route_rev(port):
-    try:
-        with urllib.request.urlopen(f"http://127.0.0.1:{port}/api/state", timeout=1) as r:
-            return json.load(r).get("route")
-    except (OSError, ValueError):
-        return None
-
-
 def main():
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("--source", default="0", help="camera (numar), fisier video sau URL, pentru camera_test.py")
@@ -170,12 +153,15 @@ def main():
                 time.sleep(0.25)
 
         def fleet_start():
-            try:
-                lat, lon = route_center(port) if args.fleet == "route" else map(float, args.fleet.split(","))
-            except (OSError, ValueError, KeyError, ZeroDivisionError):
-                print("Dronele simulate nu au pornit: nu am un traseu sau un punct LAT,LON pentru ele.", flush=True)
-                return
-            start("dronele simulate", "fake_fleet.py", "--lat", f"{lat:.5f}", "--lon", f"{lon:.5f}", "--n", "2")
+            options = []
+            if args.fleet != "route":
+                try:
+                    lat, lon = map(float, args.fleet.split(","))
+                except ValueError:
+                    print("Invalid --fleet coordinates; expected LAT,LON.", flush=True)
+                    return
+                options = ["--lat", str(lat), "--lon", str(lon)]
+            start("dronele simulate", "fake_fleet.py", "--http-port", str(port), "--n", "2", *options)
 
         def stop(name):
             p = procs.pop(name)[1]
@@ -229,7 +215,7 @@ def main():
 
         if not args.no_camera:
             camera_start()
-        camera_up, quick_stops, rev, rev_at = time.time(), 0, route_rev(port), time.time()
+        camera_up, quick_stops = time.time(), 0
         while True:
             time.sleep(0.5)
             while not keys.empty():
@@ -240,13 +226,6 @@ def main():
                     print("Camera e oprita. c + Enter o porneste din nou.", flush=True)
                 elif camera_start():
                     camera_up, quick_stops = time.time(), 0
-            if args.fleet == "route" and time.time() - rev_at > 2:       # traseu nou in pagina: dronele simulate il urmeaza
-                rev_at, now = time.time(), route_rev(port)
-                if now is not None and now != rev:
-                    rev = now
-                    if "dronele simulate" in procs:
-                        stop("dronele simulate")
-                    fleet_start()
             for name, (_, p) in list(procs.items()):
                 if p.poll() is None:
                     continue
