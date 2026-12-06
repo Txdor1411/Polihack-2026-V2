@@ -17,7 +17,7 @@ import cv2
 import config as C
 import control
 from link import FLAG_GPS, MSG_FALLEN, MSG_STATUS, MSG_X_SIGN, Packet, SerialLink, UdpLink
-from logic import EventDetector, is_lying
+from logic import EventDetector, KeypointSmoother, is_lying, is_x_sign, segments_cross
 
 TRACKER_CFG = os.path.join(os.path.dirname(os.path.abspath(__file__)), "tracker.yaml")
 latest_jpeg = None
@@ -63,6 +63,36 @@ def open_camera(source):
     return read
 
 
+SKELETON = ((5, 6), (5, 7), (7, 9), (6, 8), (8, 10), (5, 11), (6, 12), (11, 12),
+            (11, 13), (13, 15), (12, 14), (14, 16), (0, 5), (0, 6))
+
+
+def draw_skeleton(frame, kpts, kconf, x_now=False):
+    """Articulatiile pe care modelul e sigur. Antebratele si incheieturile sunt groase si galbene
+    (rosii cat timp semnul X e recunoscut): ele decid semnul."""
+    if not kpts:
+        return
+    seen = [kconf is None or kconf[i] >= C.KPT_CONF for i in range(len(kpts))]
+    pts = [(int(x), int(y)) for x, y in kpts]
+    arm = (0, 0, 255) if x_now else (0, 255, 255)
+    bones = list(SKELETON)
+    if x_now and len(pts) > 10 and all(seen[i] for i in (7, 8, 9, 10)) and             not segments_cross(pts[7], pts[9], pts[8], pts[10]):
+        # Semn recunoscut, dar modelul a legat incheieturile de coatele de pe aceeasi parte:
+        # desenam antebratele incrucisate, cum sunt de fapt.
+        bones = [b for b in bones if b not in ((7, 9), (8, 10))] + [(7, 10), (8, 9)]
+    for a, b in bones:
+        if a < len(pts) and b < len(pts) and seen[a] and seen[b]:
+            forearm = a in (7, 8) and b in (9, 10)
+            cv2.line(frame, pts[a], pts[b], arm if forearm else (255, 180, 0), 5 if forearm else 2, cv2.LINE_AA)
+    for i, pt in enumerate(pts):
+        if seen[i]:
+            if i in (9, 10):
+                cv2.circle(frame, pt, 8, arm, -1, cv2.LINE_AA)
+                cv2.circle(frame, pt, 8, (0, 0, 0), 1, cv2.LINE_AA)
+            else:
+                cv2.circle(frame, pt, 5 if i in (7, 8) else 3, (255, 255, 255), -1, cv2.LINE_AA)
+
+
 def play_audio(path):
     """Mesaj inregistrat dinainte (fisier .wav), redat pe difuzorul dronei."""
     if os.path.exists(path):
@@ -77,9 +107,11 @@ def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--source", default="0", help="numar de camera, fisier video sau 'picam'")
     ap.add_argument("--model", default=C.MODEL)
+    ap.add_argument("--imgsz", type=int, default=C.IMGSZ, help="marimea la care modelul vede imaginea")
     ap.add_argument("--base-host", default=C.BASE_HOST)
     ap.add_argument("--radio", default="", help="port serial al modulului radio (in loc de UDP)")
     ap.add_argument("--mav", default="", help="conexiune MAVLink, ex. /dev/serial0 sau udp:127.0.0.1:14550")
+    ap.add_argument("--baud", type=int, default=115200, help="viteza portului serial catre autopilot")
     ap.add_argument("--approach", action="store_true", help="trimite comenzi de apropiere (doar in GUIDED)")
     ap.add_argument("--alt", type=float, default=2.5, help="inaltimea camerei, daca nu vine de la autopilot")
     ap.add_argument("--lat", type=float, default=0.0, help="pozitie pusa manual, cand nu exista GPS")
@@ -88,14 +120,15 @@ def main():
     args = ap.parse_args()
 
     from ultralytics import YOLO
-    model = YOLO(args.model)
+    model = YOLO(args.model, task="pose")
     read = open_camera(args.source)
     link = SerialLink(args.radio) if args.radio else UdpLink(args.base_host, C.BASE_UDP_PORT)
     mav = None
     if args.mav:
         from mav import Mav
-        mav = Mav(args.mav)
+        mav = Mav(args.mav, args.baud)
     detector = EventDetector()
+    smoother = KeypointSmoother()
     threading.Thread(target=ThreadingHTTPServer(("0.0.0.0", C.STREAM_PORT), StreamHandler).serve_forever,
                      daemon=True).start()
     print(f"Flux video: http://<adresa-acestui-calculator>:{C.STREAM_PORT}/stream")
@@ -122,7 +155,7 @@ def main():
             mav.poll()
         alt = mav.rel_alt if mav and mav.rel_alt and mav.rel_alt > 0.3 else args.alt
 
-        res = model.track(frame, persist=True, imgsz=C.IMGSZ, conf=C.DET_CONF,
+        res = model.track(frame, persist=True, imgsz=args.imgsz, conf=C.DET_CONF,
                           tracker=TRACKER_CFG, verbose=False)[0]
         tracks = []
         if res.boxes is not None and res.boxes.id is not None:
@@ -133,7 +166,8 @@ def main():
             kcf = (res.keypoints.conf.tolist() if res.keypoints is not None and res.keypoints.conf is not None
                    else [None] * len(ids))
             for i, tid in enumerate(ids):
-                tracks.append({"id": tid, "box": boxes[i], "conf": confs[i], "kpts": kxy[i], "kconf": kcf[i]})
+                tracks.append({"id": tid, "box": boxes[i], "conf": confs[i], "kconf": kcf[i],
+                               "kpts": smoother.update(now, tid, kxy[i], kcf[i])})
 
         def measure(tr):
             """(distanta m, directie rad, centru x) pentru o persoana."""
@@ -195,6 +229,7 @@ def main():
             alert = p and (p.fall_sent or p.x_sent)
             color = (0, 0, 255) if alert else (0, 200, 255) if prog > 0 else (0, 200, 0)
             cv2.rectangle(frame, (x1, y1), (x2, y2), color, 2)
+            draw_skeleton(frame, tr["kpts"], tr["kconf"], is_x_sign(tr["kpts"], tr["kconf"]))
             label = f"#{tr['id']}"
             if p and p.x_sent:
                 label += " AJUTOR"

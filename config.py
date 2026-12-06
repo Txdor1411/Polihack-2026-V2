@@ -11,7 +11,7 @@ CAM_TILT_DEG = 45.0      # cat e inclinata camera in jos fata de orizontala
 MODEL = "yolo11n-pose.pt"
 IMGSZ = 640                 # 416 e de ~2 ori mai rapid pe Raspberry, dar rateaza oamenii intinsi
 DET_CONF = 0.15             # jos intentionat: oamenii intinsi primesc scoruri mici; alerta cere oricum 5 s
-KPT_CONF = 0.40          # incredere minima pentru un punct de pe corp
+KPT_CONF = 0.30             # sub acest scor o articulatie nu e desenata si nu intra in reguli
 
 FALL_SECONDS = 5.0       # cat sta intins + nemiscat pana la alerta (in realitate 10-15 s)
 STILL_FRAC = 0.35        # miscare maxima (fractiune din latura mare a chenarului) ca sa conteze "nemiscat"

@@ -15,7 +15,15 @@ class Mav:
         from pymavlink import mavutil
         self._mu = mavutil
         self.m = mavutil.mavlink_connection(conn, baud=baud)
-        self.m.wait_heartbeat(timeout=30)
+        hb = self.m.wait_heartbeat(timeout=30)
+        if hb is None:
+            print("ATENTIE: niciun semnal de la autopilot in 30 s (verificati firele, portul si viteza)")
+        else:
+            # Cerem mesajele de care avem nevoie; pe un port fara statie de sol, ArduPilot poate sa nu le trimita.
+            for msg_id, hz in ((33, 5), (24, 2), (1, 1)):      # GLOBAL_POSITION_INT, GPS_RAW_INT, SYS_STATUS
+                self.m.mav.command_long_send(self.m.target_system, self.m.target_component,
+                                             mavutil.mavlink.MAV_CMD_SET_MESSAGE_INTERVAL, 0,
+                                             msg_id, int(1e6 / hz), 0, 0, 0, 0, 0)
         self.mode = None
         self.armed = False
         self.lat = self.lon = self.heading = self.rel_alt = None

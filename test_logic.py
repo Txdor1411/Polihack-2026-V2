@@ -11,7 +11,7 @@ import base_station
 import config as C
 import control
 from link import FLAG_GPS, MSG_FALLEN, PACKET_SIZE, Packet
-from logic import EventDetector, is_lying, is_x_sign
+from logic import EventDetector, KeypointSmoother, is_lying, is_x_sign
 
 
 def pose(nose=(100, 50), ls=(120, 80), rs=(80, 80), lw=(130, 150), rw=(70, 150), lh=(115, 160), rh=(85, 160)):
@@ -48,6 +48,46 @@ class TestXSign(unittest.TestCase):
         self.assertFalse(is_x_sign(pose(lw=(85, 10), rw=(115, 10)), conf))
 
 
+    def test_forearms_cross_even_if_wrists_swapped(self):   # modelul a incurcat stanga cu dreapta la incheieturi
+        k = pose(lw=(115, 10), rw=(85, 10))                 # ordine "neincrucisata"
+        k[7], k[8] = (95, 45), (105, 45)                    # dar antebratele se intersecteaza
+        self.assertTrue(is_x_sign(k, [0.9] * 17))
+
+    def test_hands_together_high_above_head(self):
+        self.assertTrue(is_x_sign(pose(lw=(104, 5), rw=(96, 5))))
+
+    def test_real_capture_crossed_arms_labelled_uncrossed(self):   # pozitii masurate pe o captura reala
+        k = pose(nose=(329, 351), ls=(423, 422), rs=(248, 432), lw=(396, 187), rw=(283, 197))
+        k[7], k[8] = (408, 315), (241, 333)
+        self.assertTrue(is_x_sign(k, [0.9] * 17))
+
+    def test_arms_straight_up_parallel_is_not_a_sign(self):
+        self.assertFalse(is_x_sign(pose(lw=(118, 0), rw=(82, 0))))
+
+    def test_hands_resting_on_head_is_not_a_sign(self):
+        self.assertFalse(is_x_sign(pose(lw=(108, 35), rw=(92, 35))))
+
+
+class TestSmoother(unittest.TestCase):
+    def test_removes_jitter_when_still(self):
+        sm, out = KeypointSmoother(), []
+        for i in range(40):
+            out.append(sm.update(i * 0.07, 1, [(100 + (3 if i % 2 else -3), 200)])[0][0])
+        self.assertLess(max(out[20:]) - min(out[20:]), 3.5)          # intrarea oscileaza cu 6 px
+
+    def test_follows_fast_motion(self):
+        sm = KeypointSmoother()
+        for i in range(30):
+            x = sm.update(i * 0.07, 1, [(i * 40.0, 200)])[0][0]      # ~570 px/s
+        self.assertGreater(x, 29 * 40.0 - 25)
+
+    def test_low_confidence_point_passes_through_and_resets(self):
+        sm = KeypointSmoother()
+        sm.update(0.0, 1, [(100, 100)], [0.9])
+        self.assertEqual(sm.update(0.07, 1, [(300, 300)], [0.1])[0], (300, 300))
+        self.assertEqual(sm.update(0.14, 1, [(500, 500)], [0.9])[0], (500, 500))
+
+
 class TestLying(unittest.TestCase):
     def test_standing(self):
         self.assertFalse(is_lying(STANDING_BOX, pose()))
@@ -58,6 +98,24 @@ class TestLying(unittest.TestCase):
     def test_lying_by_box_when_no_keypoints(self):
         self.assertTrue(is_lying(LYING_BOX))
         self.assertFalse(is_lying(STANDING_BOX))
+
+
+    def test_seated_bust_cut_by_frame_is_not_lying(self):   # om la laptop: se vad doar capul si umerii
+        conf = [0.9] * 17
+        conf[11] = conf[12] = 0.05
+        k = pose(nose=(320, 200), ls=(420, 330), rs=(220, 330), lh=(0, 0), rh=(0, 0))
+        self.assertFalse(is_lying((150, 120, 500, 380), k, conf))
+
+    def test_lying_with_hidden_hips_still_lying(self):       # cap in lateral fata de umeri
+        conf = [0.9] * 17
+        conf[11] = conf[12] = 0.05
+        k = pose(nose=(60, 240), ls=(90, 230), rs=(90, 250), lh=(0, 0), rh=(0, 0))
+        self.assertTrue(is_lying(LYING_BOX, k, conf))
+
+
+    def test_head_cut_by_frame_edge_is_not_lying(self):     # doar un cap in coltul imaginii
+        conf = [0.1] * 17
+        self.assertFalse(is_lying((0, 345, 190, C.FRAME_H), pose(), conf))
 
 
 class TestEvents(unittest.TestCase):

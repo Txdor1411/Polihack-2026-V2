@@ -34,18 +34,47 @@ Drone simulate pe hartă: `.venv\Scripts\python fake_fleet.py --lat 46.7712 --lo
 
 Teste: `python -m unittest`
 
-## Pe Raspberry
+## Pe Raspberry Pi 4
+
+Sistem: Raspberry Pi OS pe 64 de biți. Laptopul și Raspberry-ul trebuie să fie în aceeași rețea Wi-Fi.
+
+**1. Copiați programul** (de pe laptop, din folderul proiectului):
 
 ```
-python drone_node.py --source picam --base-host <IP laptop> --mav /dev/serial0 --approach
+tar -czf pi_bundle.tar.gz --exclude=.venv --exclude=__pycache__ --exclude=*.pt --exclude=.git --exclude=pi_bundle.tar.gz .
+scp pi_bundle.tar.gz <utilizator>@<IP Raspberry>:~
 ```
 
-- Pentru viteză, exportați modelul: `yolo export model=yolo11n-pose.pt format=ncnn` și porniți cu
-  `--model yolo11n-pose_ncnn_model`.
-- Dacă merge prea încet, puneți `IMGSZ = 416` în `config.py`. Atenție: la 416 un om întins a fost
-  ratat în testul nostru (scor 0,24 față de 0,41 la 640). Verificați cu un coleg întins pe jos.
+**2. Instalați** (pe Raspberry; durează 10–20 de minute):
+
+```
+mkdir -p drona && tar -xzf pi_bundle.tar.gz -C drona && cd drona && bash setup_pi.sh
+```
+
+**3. Porniți** (pe Raspberry), apoi stația de bază (pe laptop):
+
+```
+.venv/bin/python drone_node.py --source 0 --model yolo11n-pose_ncnn_model --imgsz 480 --base-host <IP laptop>
+.venv\Scripts\python base_station.py --video http://<IP Raspberry>:8080/stream
+```
+
+- `--source 0` e pentru un webcam USB; pentru camera Pi cu panglică puneți `--source picam`.
+- Modelul `yolo11n-pose_ncnn_model` e convertit pentru mărimea 480; `--imgsz` trebuie să rămână 480.
+  Altă mărime: `yolo export model=yolo11n-pose.pt format=ncnn imgsz=416` pe laptop și copiați folderul din nou.
 - Mesajul vocal: puneți un fișier `mesaj_ajutor.wav` lângă program; se redă când drona ajunge la țintă.
 - Radio în loc de Wi-Fi: `--radio /dev/ttyUSB0` pe dronă și `--serial COM5` la bază.
+
+**Legătura cu controlerul de zbor** (după ce detecția merge):
+
+| Raspberry Pi | Controler de zbor (un port UART liber) |
+|---|---|
+| pin 8 (GPIO14, TX) | RX |
+| pin 10 (GPIO15, RX) | TX |
+| pin 6 (GND) | GND |
+
+Nu legați firul de 5 V dintre ele: Raspberry-ul se alimentează separat, dintr-un regulator de 5 V / 3 A.
+În ArduPilot, pentru portul ales: `SERIALx_PROTOCOL = 2`, `SERIALx_BAUD = 115`. Apoi adăugați la comandă
+`--mav /dev/serial0 --baud 115200`, iar pentru apropierea automată și `--approach`.
 
 ## Siguranță
 
@@ -76,4 +105,5 @@ python drone_node.py --source picam --base-host <IP laptop> --mav /dev/serial0 -
 - `mav.py` și apropierea nu au fost rulate nici în simulator, nici pe dronă. Probați întâi în
   simulatorul ArduPilot (SITL): `--mav udp:127.0.0.1:14550 --approach`.
 - `SerialLink` (radio pe port serial) nu a fost rulat pe hardware.
-- Camera Pi (`--source picam`) nu a fost rulată.
+- Nimic nu a fost rulat pe un Raspberry: `setup_pi.sh`, camera Pi (`--source picam`) și viteza reală.
+  Modelul convertit (NCNN, mărimea 480) a fost verificat doar pe laptop.
