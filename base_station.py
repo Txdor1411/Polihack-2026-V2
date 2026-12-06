@@ -621,7 +621,9 @@ const cameraLayout=new ResizeObserver(placeCamera);
 function syncPad(){if(!map)return;const mr=map.getContainer().getBoundingClientRect(),fr=$('stage').getBoundingClientRect();
  const b=embed?embPad:(narrow.matches&&document.body.dataset.tab!=='map'?Math.max(0,Math.round(mr.bottom-fr.bottom-42)):0);
  if((map.getPadding().bottom||0)===b)return;
+ const resumeFocus=focusingDrone;
  map.setPadding({top:0,left:0,right:0,bottom:b});
+ if(resumeFocus&&lastState){focusPending=true;drawMarkers(lastState);}
  // zona vizibila s-a schimbat (alta fila, tableta rotita, bara Safari): cat timp omul n-a miscat harta, traseul se reincadreaza
  if(!userMoved&&routeCoords.length)fitRoute(0);}
 let fleetTouched=false;
@@ -669,7 +671,7 @@ function initMap(){
  attribution.classList.add('maplibregl-compact');
  attribution.classList.remove('maplibregl-compact-show');
  attribution.open=false;
- const manualMove=()=>{userMoved=true;focusPending=false;camAnim++;};
+ const manualMove=()=>{userMoved=true;focusPending=false;camAnim++;clampGround(true);};
  map.on('dragstart',manualMove);map.on('wheel',manualMove);
  map.on('error',e=>{if(e&&e.sourceId&&String(e.sourceId).startsWith('dem'))probeDem();});
  // MapLibre ascunde numele si markerele aflate in spatele reliefului dupa o "harta de adancime" pe care o reface doar
@@ -709,7 +711,7 @@ function enableDem(){if(has3d||demState==='failed'||!map)return;
  // Aspectul "teren" e optional: fara map_fx.js (sau fara WebGL2) raman harta clasica si satelitul, tot in 3D.
  if(CFG.fx.enabled&&window.MapFX){try{fx=MapFX.attach(map,CFG,{route:()=>routeCoords});}catch(e){console.warn('terrain look did not start:',e);fx=null;}}
  document.querySelector('[data-base=teren]').disabled=!(fx&&fx.ground);
- setBase(CFG.defaultBase);set3d(true);if(!userMoved)fitRoute(0);}
+ setBase(CFG.defaultBase);if(!userMoved){set3d(true);fitRoute(0);}}
 function demFail(){if(demState==='failed')return;demState='failed';camAnim++;clampGround(true);
  if(fx){try{fx.setMode('osm');}catch(e){}fx=null;}
  if(map){try{map.setTerrain(null);if(map.getLayer('hills'))map.removeLayer('hills');
@@ -746,7 +748,49 @@ function set3d(on){if(!map||(on&&!has3d))return;
  $('b3d').setAttribute('aria-pressed',on);
  if(!userMoved&&routeCoords.length){fitRoute(600);return;}
  if(!on){map.easeTo({center:c,pitch:0,bearing:0,duration:600});return;}
- whenElev([c.lng,c.lat],()=>camTo({center:[c.lng,c.lat],pitch:CFG.pitch,bearing:CFG.bearing},600));}
+ const view=camAnim;
+ whenElev([c.lng,c.lat],()=>{if(view===camAnim)camTo({center:[c.lng,c.lat],pitch:CFG.pitch,bearing:CFG.bearing},600);});}
+
+// Sample the terrain between the marker and the viewer at the destination zoom.
+// Bearing points away from the viewer, so samples extend behind the target.
+function terrainFocusAngles(p,zoom){
+ const bearing=map.getBearing(),pitch=map.getPitch(),current={bearing,pitch};
+ if(!is3d||!map.getTerrain()||pitch<15)return current;
+ const ground=map.queryTerrainElevation(p);
+ if(!Number.isFinite(ground))return current;
+ const rad=Math.PI/180,cosLat=Math.max(.01,Math.cos(p.lat*rad));
+ const metersPerPixel=40075016.7*cosLat/(512*2**zoom);
+ const cameraDistance=metersPerPixel*map.getContainer().clientHeight/(2*Math.tan(map.getVerticalFieldOfView()*rad/2));
+ const reach=cameraDistance*Math.sin(pitch*rad);
+ const clearAngle=90-pitch-5;
+ function skyline(heading){
+  const east=-Math.sin(heading*rad)/(111320*cosLat),north=-Math.cos(heading*rad)/111320;
+  let angle=0;
+  for(const fraction of [.125,.25,.5,.75,1]){
+   const distance=reach*fraction;
+   const height=map.queryTerrainElevation([p.lng+east*distance,p.lat+north*distance]);
+   if(!Number.isFinite(height))return null;
+   angle=Math.max(angle,Math.atan2(height-ground,distance)/rad);
+  }
+  return angle;}
+ let bestAngle=skyline(bearing),bestBearing=bearing;
+ if(bestAngle===null||bestAngle<=clearAngle)return current;
+ for(const turn of [35,-35,70,-70,110,-110,150,-150,180]){
+  const angle=skyline(bearing+turn);
+  if(angle===null||angle>=bestAngle)continue;
+  bestAngle=angle;bestBearing=bearing+turn;
+  if(angle<=clearAngle)break;
+ }
+ return {bearing:bestBearing,pitch:Math.min(pitch,Math.max(0,85-bestAngle))};}
+
+let focusingDrone=false;
+function focusDrone(p){
+ userMoved=true;camAnim++;map.stop();clampGround(true);
+ const zoom=Math.max(16,map.getZoom()),distance=map.getCenter().distanceTo(p);
+ const duration=reduce||document.hidden?0:Math.min(1450,800+distance*.22);
+ focusingDrone=true;
+ map.once('moveend',()=>{focusingDrone=false;});
+ map.easeTo({center:p,zoom,...terrainFocusAngles(p,zoom),duration,easing:t=>t*t*(3-2*t)});}
 let elevTries=0,refit=false;
 function fitRoute(ms){fitCoords(routeCoords,ms,true);}
 // Incadreaza un sir de puncte [lon, lat] in zona libera a hartii: cea dintre panouri, fara butoane si fara video.
@@ -858,8 +902,7 @@ function drawMarkers(s){if(!map||!routeCoords.length)return;const keep={},active
   if(updateDroneMarker('d'+d.id,d,d.id===activeId))changed=true;});
  Object.keys(markers).forEach(k=>{if(!keep[k]){markers[k].remove();delete markers[k];changed=true;}});
  const marker=markers['d'+activeId];
- if(focusPending&&marker){const p=marker.getLngLat();focusPending=false;userMoved=true;
-  camTo({center:[p.lng,p.lat],zoom:Math.max(16,map.getZoom())},600);}
+ if(focusPending&&marker){focusPending=false;focusDrone(marker.getLngLat());}
  if(changed)scheduleLabels();}
 let labelsFrame=0;
 function scheduleLabels(){if(!labelsFrame)labelsFrame=requestAnimationFrame(()=>{labelsFrame=0;declutter();});}
@@ -1003,12 +1046,14 @@ function render(s){
  setText($('raw'),s.raw.join('\\n')||'No packets yet.');}
 // Selectie: click pe marker evidentiaza cardul (si deschide panoul lui); click pe card evidentiaza markerul si (doar atunci) duce harta la el.
 function setSelection(key,fly){
+ if(key!==selected&&focusingDrone)map.stop();
  selected=key||null;focusPending=!!(selected&&fly);
  if(lastState){render(lastState);drawMarkers(lastState);}}
-function pick(key,fromCard){setSelection(selected===key?null:key,fromCard);
+function pick(key,fromCard){const next=selected===key?null:key;
+ if(next&&!fromCard&&!embed){const name=key[0]==='a'?'alerts':'fleet';document.body.classList.remove(name+'-off');setTab(name);}
+ setSelection(next,true);
  if(embed&&!fromCard)tell({type:'pick',key:selected});
  if(!selected)return;
- if(!fromCard){const name=key[0]==='a'?'alerts':'fleet';document.body.classList.remove(name+'-off');setTab(name);}
  const c=document.querySelector('[data-key="'+key+'"]');if(c)c.scrollIntoView({block:'nearest',behavior:reduce?'auto':'smooth'});}
 function beep(){try{const a=new AudioContext(),o=a.createOscillator();o.connect(a.destination);o.frequency.value=880;o.start();o.stop(a.currentTime+.4);}catch(e){}}
 function linkState(ok){$('n-link').hidden=ok;$('st-up').parentNode.classList.toggle('stale',!ok);}
