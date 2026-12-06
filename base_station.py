@@ -411,7 +411,7 @@ pre{margin:4px 0 2px;padding:8px 10px;border-radius:12px;background:var(--card);
 .mk{position:relative;cursor:pointer}
 .mk i{position:relative;box-sizing:border-box;width:34px;height:34px;border-radius:50%;border:3px solid #fff;background:var(--accent);color:var(--accent-ink);
  font:700 14px/1 var(--font);display:flex;align-items:center;justify-content:center;box-shadow:0 4px 12px rgba(0,0,0,.45);transition:transform .2s var(--ease)}
-.mk span{position:absolute;left:50%;top:calc(100% + 4px);transform:translateX(-50%);white-space:nowrap;padding:2px 8px;border-radius:999px;
+.mk.pt span{position:absolute;white-space:nowrap;padding:2px 8px;border-radius:999px;
  background:rgba(34,35,39,.92);border:1px solid rgba(255,255,255,.14);color:#fff;font:600 11px/1.45 var(--font);letter-spacing:.02em}
 .mk.lost i{background:var(--pill);color:var(--pill-text);border-style:dashed}
 .mk.review i{background:var(--review);color:var(--review-ink);box-shadow:0 4px 12px rgba(0,0,0,.45),0 0 0 8px rgba(247,230,116,.35)}
@@ -420,6 +420,15 @@ pre{margin:4px 0 2px;padding:8px 10px;border-radius:12px;background:var(--card);
 .mk.review i::after{content:"";position:absolute;inset:-3px;border-radius:50%;border:2px solid var(--review);animation:ping 1.9s var(--ease) infinite}
 @keyframes ping{from{transform:scale(1);opacity:.9}to{transform:scale(2.3);opacity:0}}
 .mk.sel i{transform:scale(1.1);box-shadow:0 4px 12px rgba(0,0,0,.45),0 0 0 3px #0a1a2f,0 0 0 7px var(--accent)}
+.drone-marker{border-radius:50%}
+.mk.drone{width:44px;height:44px;display:grid;place-items:center}
+.mk.drone i{width:34px;height:34px;background:#10273a;color:#c5edff;border:2px solid #8ccfff}
+.mk.drone .i{width:22px;height:22px}
+.drone-number{position:absolute;right:-7px;bottom:-6px;min-width:17px;height:17px;padding:0 3px;display:grid;place-items:center;
+ border:1px solid #20384b;border-radius:8px;background:#d3edff;color:#10273a;font:750 11px/1 var(--font)}
+.drone-wave{position:absolute;inset:5px;border:2px solid #9edfff;border-radius:50%;opacity:0;pointer-events:none}
+.mk.drone.sel i{background:#195078;color:white;border-color:white;box-shadow:0 0 0 3px #227fb7,0 3px 9px #10273a}
+@media (prefers-reduced-motion:reduce){.drone-wave{display:none}}
 .mk.pt{cursor:default}.mk.pt i{width:13px;height:13px;background:#fff;border:3px solid #1f2421;box-shadow:0 2px 5px rgba(0,0,0,.4)}
 .mk.pt span{left:20px;top:50%;transform:translateY(-50%);padding:3px 9px;font-size:12px}
 .mk.pt.flip span{left:auto;right:20px}
@@ -816,14 +825,20 @@ function selectedDroneId(s){
  return s.alerts.find(a=>'a'+a.id===selected)?.drone??null;}
 function updateDroneMarker(key,d,active){
  let m=markers[key],changed=false;
- if(!m){const el=document.createElement('div');el.innerHTML='<div><i></i><span></span></div>';
+ if(!m){const el=document.createElement('button');el.type='button';el.className='drone-marker';
+  el.setAttribute('role','button');el.setAttribute('aria-label','Drone '+d.id);el.setAttribute('aria-pressed','false');
+  el.innerHTML='<span class="mk drone"><b class="drone-wave" aria-hidden="true"></b><i>'+ic('drone')+'<b class="drone-number"></b></i></span>';
+  el.querySelector('.drone-number').textContent=d.id;
   el.addEventListener('click',ev=>{ev.stopPropagation();pick(key,false);});
-  el.firstChild.className='mk drone';el.firstChild.firstChild.textContent=d.id;
-  el.firstChild.lastChild.hidden=true;el.style.zIndex=2;
+  el.style.zIndex=2;
   m=markers[key]=new maplibregl.Marker({element:el,anchor:'center',opacityWhenCovered:'1'}).setLngLat([d.lon,d.lat]).addTo(map);changed=true;}
  else{const p=m.getLngLat();if(p.lng!==d.lon||p.lat!==d.lat){m.setLngLat([d.lon,d.lat]);changed=true;}}
  const el=m.getElement(),box=el.firstChild;
- if(box.classList.contains('sel')!==active){box.classList.toggle('sel',active);el.style.zIndex=active?5:2;changed=true;}
+ if(el.lastSeen!==d.seen){el.lastSeen=d.seen;
+  if(!reduce&&!document.hidden){const wave=box.firstChild;
+   wave.getAnimations().forEach(a=>a.cancel());
+   wave.animate([{transform:'scale(1)',opacity:.75},{transform:'scale(1.85)',opacity:0}],{duration:1350,easing:'ease-out'});}}
+ if(box.classList.contains('sel')!==active){box.classList.toggle('sel',active);el.setAttribute('aria-pressed',String(active));el.style.zIndex=active?5:2;changed=true;}
  return changed;}
 // Allow ten metres for GPS rounding and small deviations along the course.
 function onRoute(d){
@@ -853,13 +868,8 @@ function scheduleLabels(){if(!labelsFrame)labelsFrame=requestAnimationFrame(()=>
 // sau, daca nici acolo nu are loc, se ascunde.
 function declutter(){if(!map)return;const box=map.getContainer(),R=n=>n.getBoundingClientRect();
  const hit=(a,b)=>a.left<b.right&&a.right>b.left&&a.top<b.bottom&&a.bottom>b.top;
- const live=[...box.querySelectorAll('.mk:not(.pt)')].sort((a,b)=>a.classList.contains('drone')-b.classList.contains('drone'));
- const bub=live.map(m=>{const r=R(m.firstChild);return {left:r.left+5,right:r.right-5,top:r.top+5,bottom:r.bottom-5};}),chips=[];
+ const busy=[...box.querySelectorAll('.mk.drone')].map(R);
  const fr=$('stage').getBoundingClientRect(),inStage=r=>r.left>=fr.left&&r.right<=fr.right;
- live.forEach((m,i)=>{const c=m.lastChild;if(c.hidden)return;c.style.visibility='';const r=R(c);
-  const under=bub.some((b,j)=>j!==i&&hit(r,b))||(m.classList.contains('drone')&&chips.some(x=>hit(r,x)));
-  if(under&&!m.classList.contains('sel'))c.style.visibility='hidden';else chips.push(r);});
- const busy=bub.concat(chips);
  box.querySelectorAll('.mk.pt').forEach(m=>{const c=m.lastChild,free=()=>{const r=R(c);return !busy.some(b=>hit(r,b));};
   m.classList.remove('flip');c.style.visibility='';if(free())return;
   m.classList.add('flip');if(free()&&inStage(R(c)))return;m.classList.remove('flip');
