@@ -51,7 +51,8 @@ python3 demo.py --fleet
 
 `demo.py` pornește stația, camera laptopului și, cu `--fleet`, două drone simulate lângă traseu; Ctrl+C le
 oprește pe toate. Scrie adresa pentru laptop (`http://localhost:8000`) și pe cea pentru tabletă. Alte opțiuni:
-`--source 1` (altă cameră sau un fișier video), `--no-camera` (pornește cu camera oprită), `--route alt.geojson`,
+`--source 1` (altă cameră sau un fișier video), `--no-camera` (pornește cu camera oprită),
+`--drone drona.local` (imaginea vine de la dronă, unde rulează `drone_node.py --base-host <adresa laptopului>`), `--route alt.geojson`,
 `--fleet LAT,LON` (dronele simulate lângă alt punct), `--here LAT,LON` (locul laptopului, scris de mână).
 
 - **Doar camera.** Cât merge `demo.py`, scrieți `c` și Enter în terminalul lui: oprește sau pornește numai camera;

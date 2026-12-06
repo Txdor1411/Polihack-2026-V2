@@ -4,6 +4,7 @@
   python demo.py --fleet          # in plus, doua drone simulate langa traseu
   python demo.py --source 1       # alta camera (sau un fisier video)
   python demo.py --no-camera      # porneste cu camera oprita
+  python demo.py --drone drona.local   # imaginea vine de la drona (drone_node.py pe Raspberry), nu de la laptop
 
 Cat merge: scrieti c si Enter ca sa opriti sau sa porniti doar camera (statia si alertele raman).
 
@@ -108,6 +109,9 @@ def main():
     ap.add_argument("--source", default="0", help="camera (numar), fisier video sau URL, pentru camera_test.py")
     ap.add_argument("--model", default="", help="alt model de pozitii pentru camera_test.py")
     ap.add_argument("--no-camera", action="store_true", help="porneste cu camera oprita (c + Enter o porneste)")
+    ap.add_argument("--drone", default="", metavar="ADRESA",
+                    help="numele sau adresa dronei: statia arata imaginea ei (portul %d), camera laptopului ramane oprita"
+                    % C.STREAM_PORT)
     ap.add_argument("--fleet", nargs="?", const="route", default="", metavar="LAT,LON",
                     help="doua drone simulate: langa traseu (fara valoare) sau langa punctul dat")
     ap.add_argument("--route", default="", help="alt fisier de traseu (GeoJSON) pentru statie")
@@ -117,8 +121,14 @@ def main():
 
     py = detection_python()
     ip = lan_ip()
+    drone = ""
+    if args.drone:
+        try:                                      # adresa IPv4, cautata o data: numele .local se rezolva incet
+            drone = socket.gethostbyname(args.drone)
+        except OSError:
+            sys.exit(f"Nu gasesc drona la {args.drone}: e pornita si in aceeasi retea cu laptopul?")
     for port, what in ((C.BASE_HTTP_PORT, "statia"), (C.STREAM_PORT, "imaginea camerei")):
-        if listening(port):
+        if listening(port) and not (drone and port == C.STREAM_PORT):
             sys.exit(f"Portul {port} ({what}) e deja ocupat: opriti programul care il foloseste si porniti din nou.")
     def packages():
         if subprocess.call([py, "-c", "import cv2, ultralytics"], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL):
@@ -156,7 +166,7 @@ def main():
             signal.signal(getattr(signal, sig), lambda *_: sys.exit(0))
     try:
         port = C.BASE_HTTP_PORT
-        station = ["--video", f"http://127.0.0.1:{C.STREAM_PORT}/stream", "--relay-video"]
+        station = ["--video", f"http://{drone or '127.0.0.1'}:{C.STREAM_PORT}/stream", "--relay-video"]
         if args.route:
             station += ["--route", args.route]
         if args.here:
@@ -213,7 +223,8 @@ def main():
         print(f"\nDemo pornit.\n"
               f"  Pe laptop:   http://localhost:{port}\n"
               f"  Pe tableta:  statia e la {ip}:{port} (aceeasi retea Wi-Fi)\n"
-              "  Camera:      c + Enter o opreste sau o porneste; ridicati un brat langa cap o secunda\n"
+              + (f"  Imaginea:    de la drona ({args.drone}, {drone}); pe ea: drone_node.py --base-host {ip}\n" if drone else
+                 "  Camera:      c + Enter o opreste sau o porneste; ridicati un brat langa cap o secunda\n") +
               "  Traseu:      in pagina de pe laptop, Fleet > Draw New Route\n"
               "  Ctrl+C opreste tot.\n", flush=True)
 
@@ -227,13 +238,16 @@ def main():
                 pass
         threading.Thread(target=read_keys, daemon=True).start()
 
-        if not args.no_camera:
+        if not args.no_camera and not drone:
             camera_start()
         camera_up, quick_stops, rev, rev_at = time.time(), 0, route_rev(port), time.time()
         while True:
             time.sleep(0.5)
             while not keys.empty():
                 if keys.get() != "c":
+                    continue
+                if drone:
+                    print("Cu --drone imaginea vine de la drona; camera laptopului ramane oprita.", flush=True)
                     continue
                 if "camera" in procs:
                     stop("camera")

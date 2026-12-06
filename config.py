@@ -17,6 +17,8 @@ FALL_SECONDS = 5.0       # cat sta intins + nemiscat pana la alerta (in realitat
 STILL_FRAC = 0.35        # miscare maxima (fractiune din latura mare a chenarului) ca sa conteze "nemiscat"
 LYING_ASPECT = 1.25      # latime/inaltime chenar peste care consideram "intins"
 X_SECONDS = 1.0          # cat trebuie tinut semnul X
+ARM_SECONDS = 1.0        # cat trebuie tinut un brat ridicat (drone_node.py)
+ARM_GAP_S = 0.7          # pauza maxima intre doua cadre cu bratul sus (pe Raspberry sunt ~4 cadre/s)
 LOST_SECONDS = 2.0       # dupa cat timp uitam o persoana disparuta
 
 # --- Estimarea distantei (om in picioare) ---
