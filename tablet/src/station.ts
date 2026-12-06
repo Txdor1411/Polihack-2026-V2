@@ -48,6 +48,7 @@ export type StationState = {
 // Ce spune harta din WebView despre ea insasi (mesajul "map" trimis de pagina).
 export type MapInfo = {
   ok: boolean;
+  loading?: boolean;
   base: string;
   is3d: boolean;
   has3d: boolean;

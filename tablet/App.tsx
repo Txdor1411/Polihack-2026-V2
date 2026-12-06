@@ -341,6 +341,7 @@ function Station() {
           containerStyle={st.web}
           originWhitelist={['*']}
           onMessage={onMessage}
+          onLoadStart={() => { setInfo(null); setWebReady(0); select(null); }}
           onLoadEnd={() => setWebReady((n) => n + 1)}
           onContentProcessDidTerminate={() => web.current?.reload()}
           // linkurile din atribuirea hartii se deschid in Safari, nu peste harta
@@ -363,7 +364,7 @@ function Station() {
         />
       ) : null}
 
-      {everOk && s ? (
+      {everOk && s && (info ? !info.loading : webReady > 0) ? (
         <View style={[StyleSheet.absoluteFill, st.over]}>
           {wide ? (
             <>
