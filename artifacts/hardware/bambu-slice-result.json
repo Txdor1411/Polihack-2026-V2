@@ -1,0 +1,106 @@
+{
+    "error_string": "Success.",
+    "layer_height": 0.20000000298023224,
+    "peak_rss_mb": 358.71484375,
+    "plate_index": 1,
+    "return_code": 0,
+    "sliced_plates": [
+        {
+            "feature_type_times": {
+                "Bridge": 74.34417724609375,
+                "Custom": 361.7027893066406,
+                "Flush": 28.0,
+                "Gap infill": 718.7705688476563,
+                "Inner wall": 3432.791015625,
+                "Internal solid infill": 318.2921142578125,
+                "Outer wall": 1990.62841796875,
+                "Overhang wall": 674.9939575195313,
+                "Sparse infill": 283.83837890625,
+                "Support": 1429.0645751953125,
+                "Support interface": 257.3014831542969,
+                "Top surface": 151.3375244140625,
+                "Travel": 2442.006103515625,
+                "Undefined": 2423.76904296875
+            },
+            "filament_change_times": 0,
+            "filaments": [
+                {
+                    "filament_id": "GFA00",
+                    "id": 1,
+                    "main_used_g": 48.747249603271484,
+                    "total_used_g": 48.74725341796875
+                }
+            ],
+            "id": 1,
+            "layer_filament_change": 0,
+            "main_predication": 11745.732421875,
+            "obj_cached_cnt": 0,
+            "objects": [
+                {
+                    "bbox": {
+                        "depth": 181.5597686767578,
+                        "height": 54.28879928588867,
+                        "width": 181.60427856445313,
+                        "x": -1.341896414756775,
+                        "y": -0.24099723994731903,
+                        "z": -0.033097367733716965
+                    },
+                    "id": 5,
+                    "name": "F450 F550 Arm v2.stl",
+                    "triangle_count": 60917
+                }
+            ],
+            "times": {
+                "conflict_check_time": 0,
+                "detect_overhangs_time": 49,
+                "export_gcode_time": 3776,
+                "flush_plan_time": 0,
+                "generate_support_material_time": 6119,
+                "infill_generate_time": 100,
+                "infill_time": 309,
+                "ironing_time": 0,
+                "make_perimeters_time": 769,
+                "multifilament_segment_2d_time": 0,
+                "other_slice_time": 12,
+                "prepare_infill_time": 209,
+                "region_split_time": 3,
+                "skirt_brim_time": 20,
+                "slice_layers_time": 186,
+                "sliced_time": 11232,
+                "sliced_time_with_cache": 3796,
+                "support_detect_time": 221,
+                "support_interface_time": 50,
+                "support_normal_generate_time": 0,
+                "support_toolpath_time": 2316,
+                "support_tree_generate_time": 3482,
+                "toolpath_time": 161,
+                "wall_time": 579,
+                "wipe_tower_time": 13
+            },
+            "total_predication": 12145.16796875,
+            "triangle_count": 60917,
+            "warning_message": "Unsupported overhangs were detected.\nModel \"F450 F550 Arm v2.stl\" has 1 overhang region(s) that could not get support. Try adjusting the support settings or re-orienting the object."
+        }
+    ],
+    "sparse_infill_density": 50.0,
+    "times": {
+        "export_3mf_time": 1341,
+        "export_slicedata_time": 0,
+        "export_time": 1351,
+        "import_time": 256,
+        "load_slicedata_time": 0,
+        "prepare_time": 293
+    },
+    "upward_compatible_machine": [
+        "Bambu Lab P1S 0.4 nozzle",
+        "Bambu Lab P1P 0.4 nozzle",
+        "Bambu Lab X1 0.4 nozzle",
+        "Bambu Lab X1 Carbon 0.4 nozzle",
+        "Bambu Lab X1E 0.4 nozzle",
+        "Bambu Lab A1 0.4 nozzle",
+        "Bambu Lab H2D 0.4 nozzle",
+        "Bambu Lab H2D Pro 0.4 nozzle",
+        "Bambu Lab H2S 0.4 nozzle"
+    ],
+    "wall_loops": 6
+}

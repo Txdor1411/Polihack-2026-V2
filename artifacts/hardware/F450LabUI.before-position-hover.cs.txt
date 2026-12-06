@@ -1,0 +1,83 @@
+using UnityEngine;
+
+namespace HoverSchool
+{
+    public sealed class F450LabUI : MonoBehaviour
+    {
+        public F450Physics aircraft;
+        public Camera labCamera;
+        private readonly string[] names = { "Front left", "Front right", "Back right", "Back left" };
+        private float collective;
+
+        private void LateUpdate()
+        {
+            if (aircraft == null || labCamera == null) return;
+            Vector3 target = aircraft.transform.position;
+            labCamera.transform.position = Vector3.Lerp(labCamera.transform.position,
+                target + new Vector3(0.95f, 0.72f, -1.05f), 1f - Mathf.Exp(-4f * Time.deltaTime));
+            labCamera.transform.LookAt(target);
+        }
+
+        private void OnGUI()
+        {
+            if (aircraft == null || aircraft.Body == null) return;
+            PitchController controller = aircraft.GetComponent<PitchController>();
+            bool controlled = controller != null && controller.isActiveAndEnabled;
+            float scale = Mathf.Min(Screen.width / 1100f, Screen.height / 650f);
+            GUI.matrix = Matrix4x4.TRS(Vector3.zero, Quaternion.identity, Vector3.one * scale);
+            GUILayout.BeginArea(new Rect(18, 18, 310, 500), GUI.skin.box);
+            GUILayout.Label("HOVER SCHOOL / F450 PHYSICS LAB");
+            GUILayout.Label(controlled
+                ? (controller.ControlsForwardSpeed ? "Forward speed control (pitch only)" : "Pitch PD active")
+                : "Manual experiment");
+            GUILayout.Space(8);
+            GUILayout.Label($"Estimated mass: {aircraft.Body.mass:F2} kg");
+            GUILayout.Label("450 mm motor diagonal / 254 mm props");
+            GUILayout.Label($"Lift: {aircraft.TotalThrustN:F2} N / weight: {aircraft.Body.mass * Physics.gravity.magnitude:F2} N");
+            GUILayout.Label($"Height: {aircraft.Body.position.y:F2} m / vertical speed: {aircraft.Body.linearVelocity.y:F2} m/s");
+            GUILayout.Label($"Airspeed: {aircraft.AirspeedMps:F2} m/s");
+            if (controlled && controller.ControlsForwardSpeed)
+                GUILayout.Label($"Forward speed: {controller.ForwardSpeedMps:F2} / target: {controller.TargetForwardSpeedMps:F2} m/s");
+            GUILayout.Space(10);
+            if (GUILayout.Button("1. Reset - motors off", GUILayout.Height(29)))
+            {
+                if (controller != null) controller.enabled = false;
+                aircraft.ResetExperiment(false);
+                collective = 0f;
+                controlled = false;
+            }
+            if (GUILayout.Button("2. Balanced start", GUILayout.Height(29)))
+            {
+                aircraft.ResetExperiment(true);
+                collective = aircraft.BalancedCommand();
+            }
+            GUILayout.Label("Balanced start resets pose and pre-spins motors.");
+            GUILayout.Space(6);
+            if (controlled)
+            {
+                GUILayout.Label("Pitch Controller owns the motor commands.");
+                GUILayout.Label("Disable it in the Inspector for manual sliders.");
+            }
+            else
+            {
+                GUILayout.Label($"All motors: {collective * 100f:F0}% command");
+                float next = GUILayout.HorizontalSlider(collective, 0f, 1f);
+                if (!Mathf.Approximately(next, collective))
+                {
+                    collective = next;
+                    aircraft.SetAll(collective);
+                }
+                for (int i = 0; i < 4; i++)
+                {
+                    GUILayout.Label($"{names[i]}: {aircraft.Command(i) * 100f:F0}%");
+                    aircraft.SetCommand(i, GUILayout.HorizontalSlider(aircraft.Command(i), 0f, 1f));
+                }
+            }
+            GUILayout.Space(8);
+            GUILayout.Label("Thrust uses a comparable motor's bench table.");
+            GUILayout.Label("Mass, inertia, drag and motor lag need calibration.");
+            GUILayout.Label("Air resistance increases with speed squared.");
+            GUILayout.EndArea();
+        }
+    }
+}

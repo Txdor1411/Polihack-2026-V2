@@ -1,0 +1,22 @@
+PASS: Quiet aligned hover earns 1 reward per second
+PASS: Rotation cost increases through 0.1 rad/s; no V2 plateau
+PASS: Rotation cost increases through 0.5 rad/s; no V2 plateau
+PASS: Rotation cost increases through 0.8 rad/s; no V2 plateau
+PASS: Rotation cost increases through 1 rad/s; no V2 plateau
+PASS: Rotation cost increases through 2 rad/s; no V2 plateau
+PASS: Rotation cost increases through 5 rad/s; no V2 plateau
+PASS: Rotation cost increases through 10 rad/s; no V2 plateau
+PASS: Rotation cost increases through 25 rad/s; no V2 plateau
+PASS: Rotation cost increases through 48 rad/s; no V2 plateau
+PASS: Rotation cost increases through 50 rad/s; no V2 plateau
+PASS: Rotation cost increases through 100 rad/s; no V2 plateau
+PASS: Fast spinning cannot earn positive hover credit even at the target
+PASS: Recorded V2 sideways ground-spin state is strongly penalized
+PASS: An inverted stationary aircraft cannot earn hover credit
+PASS: Holding the desired heading is preferred to wrong headings
+PASS: Position error and speed still reduce hover reward
+PASS: Ground contact terminates above the old 15 cm centre-height cutoff
+PASS: Airborne inverted recovery is permitted
+PASS: Playground permits ground contact and all attitudes until manual reset
+PASS: Below-ground fallback still catches missed geometry
+PASS: Legacy V2 reward remains available separately from the V3 correction

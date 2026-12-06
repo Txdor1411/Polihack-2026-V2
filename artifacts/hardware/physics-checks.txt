@@ -1,0 +1,16 @@
+PASS: Gravity gives expected velocity after one second
+PASS: Equal weight-balancing forces maintain rest with no unbalanced torque
+PASS: Four full-thrust motors agree with F=ma
+PASS: Symmetric thrust cancels tilt and yaw torque
+PASS: Front-left thrust creates expected pitch/roll and reaction yaw
+PASS: Front-right reverses roll and reaction yaw
+PASS: Motor lag follows the configured first-order step response
+PASS: Still air produces no drag at rest
+PASS: Doubling airspeed quadruples the quadratic drag
+PASS: Drag opposes air-relative motion for positive and negative velocities
+PASS: Rotating the aircraft rotates its directional drag areas
+PASS: Drag uses velocity relative to wind, including a stationary aircraft
+PASS: A 100 m/s coast slows without reversing at the lab's 0.02 s timestep
+PASS: Level full-thrust climb settles at 18.80 m/s (equation: 18.80)
+PASS: Level motors-off fall settles at 11.87 m/s (equation: 11.87)
+PASS: The existing aircraft prefab loads with quadratic air resistance enabled

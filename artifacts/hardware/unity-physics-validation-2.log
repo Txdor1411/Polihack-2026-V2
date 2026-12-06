@@ -1,0 +1,402 @@
+VBCSCompilerPreWarmer: watching VBCSCompiler (PID 26696)
+VBCSCompilerPreWarmer: pre-warm launched (dotnet PID 13508)
+VBCSCompiler prewarm took 18.95 ms
+[Licensing::Module] Trying to connect to existing licensing client channel...
+Built from '6000.6/staging' branch; Version is '6000.6.11f1 (34837772f4f8) revision 3441527'; Using compiler version '194234433'; Build Type 'Release'
+OS: 'Windows 11  (10.0.26200) Professional' Language: 'en' Physical Memory: 23673 MB
+BatchMode: 1, IsHumanControllingUs: 0, StartBugReporterOnCrash: 0, Is64bit: 1
+System  architecture: x64
+Process architecture: x64
+Date: 2026-11-29T23:28:24Z
+[Licensing::IpcConnector] Successfully connected to: "LicenseClient-tudor" at "2026-11-29T23:28:24.2341689Z"
+
+COMMAND LINE ARGUMENTS:
+C:\Program Files\Unity\Hub\Editor\6000.6.11f1\Editor\Unity.exe
+-batchmode
+-projectPath
+C:\Users\tudor\Documents\ChatGPT\hover-school-reinforcement-learning\artifacts\F450Validation
+-executeMethod
+HoverSchool.Editor.F450LabBuilder.CreateAndVerify
+-quit
+-logFile
+C:\Users\tudor\Documents\ChatGPT\hover-school-reinforcement-learning\artifacts\hardware\unity-physics-validation-2.log
+Successfully changed project path to: C:\Users\tudor\Documents\ChatGPT\hover-school-reinforcement-learning\artifacts\F450Validation
+C:/Users/tudor/Documents/ChatGPT/hover-school-reinforcement-learning/artifacts/F450Validation
+[UnityMemory] Configuration Parameters - Can be set up in boot.config
+    "memorysetup-temp-allocator-size-gi-baking-worker=262144"
+    "memorysetup-temp-allocator-size-gi-baking-worker=262144"
+    "memorysetup-temp-allocator-size-gi-baking-worker=262144"
+    "memorysetup-temp-allocator-size-gi-baking-worker=262144"
+    "memorysetup-temp-allocator-size-gi-baking-worker=262144"
+    "memorysetup-temp-allocator-size-nav-mesh-worker=65536"
+    "memorysetup-temp-allocator-size-audio-worker=65536"
+    "memorysetup-temp-allocator-size-cloud-worker=32768"
+    "memorysetup-temp-allocator-size-gfx=262144"
+    "memorysetup-remapper-allocator-initial-capacity=32768"
+    "memorysetup-temp-allocator-size-preload-manager=33554432"
+    "memorysetup-allocator-temp-initial-block-size-main=262144"
+    "memorysetup-allocator-temp-initial-block-size-worker=262144"
+    "memorysetup-temp-allocator-size-job-worker=262144"
+    "memorysetup-temp-allocator-size-background-worker=32768"
+    "memorysetup-bucket-allocator-granularity=16"
+    "memorysetup-bucket-allocator-bucket-count=8"
+    "memorysetup-bucket-allocator-block-size=33554432"
+    "memorysetup-bucket-allocator-block-count=8"
+    "memorysetup-main-allocator-block-size=16777216"
+    "memorysetup-thread-allocator-block-size=16777216"
+    "memorysetup-main-allocator-mimalloc-enabled=1"
+    "memorysetup-gfx-main-allocator-block-size=16777216"
+    "memorysetup-gfx-thread-allocator-block-size=16777216"
+    "memorysetup-cache-allocator-block-size=4194304"
+    "memorysetup-typetree-allocator-block-size=2097152"
+    "memorysetup-profiler-bucket-allocator-granularity=16"
+    "memorysetup-profiler-bucket-allocator-bucket-count=8"
+    "memorysetup-profiler-bucket-allocator-block-size=33554432"
+    "memorysetup-profiler-bucket-allocator-block-count=8"
+    "memorysetup-profiler-allocator-block-size=16777216"
+    "memorysetup-profiler-editor-allocator-block-size=1048576"
+    "memorysetup-temp-allocator-size-main=16777216"
+    "memorysetup-job-temp-allocator-block-size=2097152"
+    "memorysetup-job-temp-allocator-block-size-background=1048576"
+    "memorysetup-job-temp-allocator-reduction-small-platforms=262144"
+Logging is directed to a specific file, skipping project log.
+Player connection [38628]  Target information:
+
+Player connection [38628]  * "[IP] 172.21.0.1 [Port] 55505 [Flags] 2 [Guid] 1205436186 [EditorId] 1205436186 [Version] 1048832 [Id] WindowsEditor(7,ASUSS16) [Debug] 1 [PackageName] WindowsEditor [ProjectName] Editor" 
+
+Player connection [38628]  * "[IP] 192.168.1.41 [Port] 55505 [Flags] 2 [Guid] 1205436186 [EditorId] 1205436186 [Version] 1048832 [Id] WindowsEditor(7,ASUSS16) [Debug] 1 [PackageName] WindowsEditor [ProjectName] Editor" 
+
+Player connection [38628] Host joined multi-casting on [225.0.0.222:54997]...
+Player connection [38628] Host joined alternative multi-casting on [225.0.0.222:34997]...
+Input System module state changed to: Initialized.
+[Physics::Module] Initialized fallback backend.
+[Physics::Module] Id: 0xdecafbad
+[Package Manager] Connected to IPC stream "Upm-29544" after 0.3 seconds.
+[Licensing::Module] Licensing is not yet initialized.
+[Licensing::Client] Error: HandshakeResponse reported an error:
+	ResponseCode: 505
+	ResponseStatus: Unsupported protocol version '1.19.0'.
+[Licensing::Module] Error: Failed to handshake to channel: "LicenseClient-tudor"
+[Licensing::IpcConnector] LicenseClient-tudor channel disconnected successfully.
+[Licensing::IpcConnector] Successfully connected to: "LicenseClient-tudor-1.19.0" at "2026-11-29T23:28:25.3605322Z"
+[Licensing::Client] Code 10 while verifying Licensing Client signature (process Id: 37108, path: "C:/Program Files/Unity/Hub/Editor/6000.6.11f1/Editor/Data/Resources/Licensing/Client/Unity.Licensing.Client.exe")
+[Licensing::Module] LicensingClient has failed validation; ignoring
+[Licensing::Client] Handshaking with LicensingClient:
+  Version:                 1.19.0+4cc3dda
+  Session Id:              b31360cc715e49eb97bc9dd5c632933b
+  Correlation Id:          6d7bf4434bf1ab394ccfd6174651941c
+  External correlation Id: 6048170337192425866
+  Machine Id:              l9aHBDtO8ttFQk7Vtc7yaNQnHjY=
+[Licensing::Module] Successfully connected to LicensingClient on channel: "LicenseClient-tudor-1.19.0" (connect: 0.00s, validation: 0.00s, handshake: 0.05s)
+[Licensing::IpcConnector] Successfully connected to: "LicenseClient-tudor-1.19.0-notifications" at "2026-11-29T23:28:25.4155213Z"
+[Licensing::Module] Error: Access token is unavailable; failed to update
+[Licensing::Client] Successfully resolved entitlement details
+[Licensing::Module] License group:
+  Id: 7972504220213-UnityPersXXXX
+  Product: Unity Personal
+  Type: Assigned
+  Expiration: Unlimited
+[Licensing::Client] Successfully updated license, isAsync: True, time: 0.00
+[Licensing::Client] Successfully resolved entitlement details
+[Licensing::Module] Licensing Background thread has ended after 1.19s
+[Licensing::Module] Licensing is initialized (took 0.45s).
+[Licensing::Client] Successfully resolved entitlement details
+Library Redirect Path: Library/
+Launching Unity Data Store - C:/Program Files/Unity/Hub/Editor/6000.6.11f1/Editor/Data/Tools/Unity.DataStore.exe 
+Unity Data Store artifact dir = Library/DataStore, working dir = C:/Users/tudor/Documents/ChatGPT/hover-school-reinforcement-learning/artifacts/F450ValidationUnity Data Store running and initialised
+[Physics::Module] Selected backend (deferred post-plugins).
+[Physics::Module] Name: PhysX
+[Physics::Module] Id: 0xf2b8ea05
+[Physics::Module] SDK Version: 4.1.2
+[Physics::Module] Integration Version: 1.0.0
+[Physics::Module] Threading Mode: Multi-Threaded
+Initialize engine version: 6000.6.11f1 (34837772f4f8)
+[EntityIdStore] init: VM path (explicit commit), pageSize=4096, blockCount=262144, entitiesPerBlock=1024, blocksPerSlotPage=0, slots reserved=4294967296 bytes
+[Subsystems] Discovering subsystems at path C:/Program Files/Unity/Hub/Editor/6000.6.11f1/Editor/Data/Resources/UnitySubsystems
+[Subsystems] Discovering subsystems at path C:/Users/tudor/Documents/ChatGPT/hover-school-reinforcement-learning/artifacts/F450Validation/Assets
+GfxDevice: creating device client; kGfxThreadingModeNonThreaded
+d3d12: failed to query info queue interface (0x80004002).
+Direct3D:
+    Version:         Direct3D 12 [level 12.2]
+    Renderer:        AMD Radeon(TM) 880M Graphics (ID=0x150e)
+    Vendor:          ATI
+    VRAM:            11836 MB
+    App VRAM Budget: 11407 MB
+    Driver:          32.0.32029.2010
+    Unified Memory Architecture
+Initialize mono
+Mono path[0] = 'C:/Program Files/Unity/Hub/Editor/6000.6.11f1/Editor/Data/Managed'
+Mono path[1] = 'C:/Program Files/Unity/Hub/Editor/6000.6.11f1/Editor/Data/BCLExtensions/runtime/netstandard2.1'
+Mono path[2] = 'C:/Program Files/Unity/Hub/Editor/6000.6.11f1/Editor/Data/MonoBleedingEdge/lib/mono/unityjit-win32'
+Mono config path = 'C:/Program Files/Unity/Hub/Editor/6000.6.11f1/Editor/Data/MonoBleedingEdge/etc'
+Using monoOptions --debugger-agent=transport=dt_socket,embedding=1,server=y,suspend=n,address=127.0.0.1:56544
+CodeReloadManager initialized
+ImportWorker Server TCP listen port: 0
+AcceleratorClientConnectionCallback - disconnected - :0
+Begin MonoManager ReloadAssembly
+Registering precompiled unity dll's ...
+Register platform support module: C:/Program Files/Unity/Hub/Editor/6000.6.11f1/Editor/Data/PlaybackEngines/WindowsStandaloneSupport/UnityEditor.WindowsStandalone.Extensions.dll
+[Licensing::Client] Successfully resolved entitlement details
+Register platform support module: C:/Program Files/Unity/Hub/Editor/6000.6.11f1/Editor/Data/PlaybackEngines/AndroidPlayer/UnityEditor.Android.Extensions.dll
+Registered in 0.007078 seconds.
+Native extension for Android target not found
+Native extension for WindowsStandalone target not found
+Package Manager log level set to [2]
+ScheduleIndexationOnStartup MainProcess:False IndexOnStartup:False
+Scripting: successfully reloaded assembly
+- Finished resetting the current domain, in  0.941 seconds
+Domain Reload Profiling: 1507ms
+	BeginReloadAssembly (136ms)
+		CreateAndSetChildDomain (13ms)
+	RebuildCommonClasses (5ms)
+	RebuildNativeTypeToScriptingClass (15ms)
+	initialDomainReloadingComplete (74ms)
+	LoadAllAssembliesAndSetupDomain (335ms)
+		LoadAssemblies (118ms)
+		TypeCache.Refresh (234ms)
+			TypeCache.ScanAssembly (219ms)
+		AnalyzeDomain (1ms)
+	FinalizeReload (942ms)
+		SetupLoadedEditorAssemblies (0ms)
+			InitializePlatformSupportModulesInManaged (12ms)
+			BeforeProcessingInitializeOnLoad (112ms)
+			ProcessInitializeOnLoadAttributes (86ms)
+			ProcessInitializeOnLoadMethodAttributes (485ms)
+[Licensing::Client] Successfully resolved entitlement details
+Application.AssetDatabase Initial Refresh Start
+[Package Manager] Restoring resolved packages state from cache
+[Licensing::Client] Successfully resolved entitlement details
+[Package Manager] Registered 50 packages:
+  Packages from [https://packages.unity.com]:
+    com.unity.ml-agents@4.0.3 (location: C:\Users\tudor\Documents\ChatGPT\hover-school-reinforcement-learning\artifacts\F450Validation\Library\PackageCache\com.unity.ml-agents@f1016d3568fd)
+    com.unity.ide.rider@3.1.0 (location: C:\Users\tudor\Documents\ChatGPT\hover-school-reinforcement-learning\artifacts\F450Validation\Library\PackageCache\com.unity.ide.rider@570989d4a882)
+    com.unity.ide.visualstudio@2.0.26 (location: C:\Users\tudor\Documents\ChatGPT\hover-school-reinforcement-learning\artifacts\F450Validation\Library\PackageCache\com.unity.ide.visualstudio@a99d56dec63f)
+    com.unity.ai.inference@2.6.1 (location: C:\Users\tudor\Documents\ChatGPT\hover-school-reinforcement-learning\artifacts\F450Validation\Library\PackageCache\com.unity.ai.inference@9a123aee5df7)
+    com.unity.dt.app-ui@2.3.2 (location: C:\Users\tudor\Documents\ChatGPT\hover-school-reinforcement-learning\artifacts\F450Validation\Library\PackageCache\com.unity.dt.app-ui@910e2eb0f822)
+    com.unity.nuget.newtonsoft-json@3.2.2 (location: C:\Users\tudor\Documents\ChatGPT\hover-school-reinforcement-learning\artifacts\F450Validation\Library\PackageCache\com.unity.nuget.newtonsoft-json@4dfd81071c64)
+    com.unity.nuget.mono-cecil@1.11.6 (location: C:\Users\tudor\Documents\ChatGPT\hover-school-reinforcement-learning\artifacts\F450Validation\Library\PackageCache\com.unity.nuget.mono-cecil@ecb9724e46ff)
+  Built-in packages:
+    com.unity.modules.accessibility@1.0.0 (location: C:\Users\tudor\Documents\ChatGPT\hover-school-reinforcement-learning\artifacts\F450Validation\Library\PackageCache\com.unity.modules.accessibility)
+    com.unity.modules.adaptiveperformance@1.0.0 (location: C:\Users\tudor\Documents\ChatGPT\hover-school-reinforcement-learning\artifacts\F450Validation\Library\PackageCache\com.unity.modules.adaptiveperformance)
+    com.unity.modules.ai@1.0.0 (location: C:\Users\tudor\Documents\ChatGPT\hover-school-reinforcement-learning\artifacts\F450Validation\Library\PackageCache\com.unity.modules.ai)
+    com.unity.modules.androidjni@1.0.0 (location: C:\Users\tudor\Documents\ChatGPT\hover-school-reinforcement-learning\artifacts\F450Validation\Library\PackageCache\com.unity.modules.androidjni)
+    com.unity.modules.animation@1.0.0 (location: C:\Users\tudor\Documents\ChatGPT\hover-school-reinforcement-learning\artifacts\F450Validation\Library\PackageCache\com.unity.modules.animation)
+    com.unity.modules.assetbundle@1.0.0 (location: C:\Users\tudor\Documents\ChatGPT\hover-school-reinforcement-learning\artifacts\F450Validation\Library\PackageCache\com.unity.modules.assetbundle)
+    com.unity.modules.audio@1.0.0 (location: C:\Users\tudor\Documents\ChatGPT\hover-school-reinforcement-learning\artifacts\F450Validation\Library\PackageCache\com.unity.modules.audio)
+    com.unity.modules.cloth@1.0.0 (location: C:\Users\tudor\Documents\ChatGPT\hover-school-reinforcement-learning\artifacts\F450Validation\Library\PackageCache\com.unity.modules.cloth)
+    com.unity.modules.director@1.0.0 (location: C:\Users\tudor\Documents\ChatGPT\hover-school-reinforcement-learning\artifacts\F450Validation\Library\PackageCache\com.unity.modules.director)
+    com.unity.modules.imageconversion@1.0.0 (location: C:\Users\tudor\Documents\ChatGPT\hover-school-reinforcement-learning\artifacts\F450Validation\Library\PackageCache\com.unity.modules.imageconversion)
+    com.unity.modules.imgui@1.0.0 (location: C:\Users\tudor\Documents\ChatGPT\hover-school-reinforcement-learning\artifacts\F450Validation\Library\PackageCache\com.unity.modules.imgui)
+    com.unity.modules.jsonserialize@1.0.0 (location: C:\Users\tudor\Documents\ChatGPT\hover-school-reinforcement-learning\artifacts\F450Validation\Library\PackageCache\com.unity.modules.jsonserialize)
+    com.unity.modules.particlesystem@1.0.0 (location: C:\Users\tudor\Documents\ChatGPT\hover-school-reinforcement-learning\artifacts\F450Validation\Library\PackageCache\com.unity.modules.particlesystem)
+    com.unity.modules.physics@1.0.0 (location: C:\Users\tudor\Documents\ChatGPT\hover-school-reinforcement-learning\artifacts\F450Validation\Library\PackageCache\com.unity.modules.physics)
+    com.unity.modules.physics2d@1.0.0 (location: C:\Users\tudor\Documents\ChatGPT\hover-school-reinforcement-learning\artifacts\F450Validation\Library\PackageCache\com.unity.modules.physics2d)
+    com.unity.modules.physicscore2d@1.0.0 (location: C:\Users\tudor\Documents\ChatGPT\hover-school-reinforcement-learning\artifacts\F450Validation\Library\PackageCache\com.unity.modules.physicscore2d)
+    com.unity.modules.screencapture@1.0.0 (location: C:\Users\tudor\Documents\ChatGPT\hover-school-reinforcement-learning\artifacts\F450Validation\Library\PackageCache\com.unity.modules.screencapture)
+    com.unity.modules.terrain@1.0.0 (location: C:\Users\tudor\Documents\ChatGPT\hover-school-reinforcement-learning\artifacts\F450Validation\Library\PackageCache\com.unity.modules.terrain)
+    com.unity.modules.terrainphysics@1.0.0 (location: C:\Users\tudor\Documents\ChatGPT\hover-school-reinforcement-learning\artifacts\F450Validation\Library\PackageCache\com.unity.modules.terrainphysics)
+    com.unity.modules.tetgen@1.0.0 (location: C:\Users\tudor\Documents\ChatGPT\hover-school-reinforcement-learning\artifacts\F450Validation\Library\PackageCache\com.unity.modules.tetgen)
+    com.unity.modules.tilemap@1.0.0 (location: C:\Users\tudor\Documents\ChatGPT\hover-school-reinforcement-learning\artifacts\F450Validation\Library\PackageCache\com.unity.modules.tilemap)
+    com.unity.modules.timelinefoundation@1.0.0 (location: C:\Users\tudor\Documents\ChatGPT\hover-school-reinforcement-learning\artifacts\F450Validation\Library\PackageCache\com.unity.modules.timelinefoundation)
+    com.unity.modules.ui@1.0.0 (location: C:\Users\tudor\Documents\ChatGPT\hover-school-reinforcement-learning\artifacts\F450Validation\Library\PackageCache\com.unity.modules.ui)
+    com.unity.modules.uielements@1.0.0 (location: C:\Users\tudor\Documents\ChatGPT\hover-school-reinforcement-learning\artifacts\F450Validation\Library\PackageCache\com.unity.modules.uielements)
+    com.unity.modules.umbra@1.0.0 (location: C:\Users\tudor\Documents\ChatGPT\hover-school-reinforcement-learning\artifacts\F450Validation\Library\PackageCache\com.unity.modules.umbra)
+    com.unity.modules.unityanalytics@1.0.0 (location: C:\Users\tudor\Documents\ChatGPT\hover-school-reinforcement-learning\artifacts\F450Validation\Library\PackageCache\com.unity.modules.unityanalytics)
+    com.unity.modules.unitywebrequest@1.0.0 (location: C:\Users\tudor\Documents\ChatGPT\hover-school-reinforcement-learning\artifacts\F450Validation\Library\PackageCache\com.unity.modules.unitywebrequest)
+    com.unity.modules.unitywebrequestassetbundle@1.0.0 (location: C:\Users\tudor\Documents\ChatGPT\hover-school-reinforcement-learning\artifacts\F450Validation\Library\PackageCache\com.unity.modules.unitywebrequestassetbundle)
+    com.unity.modules.unitywebrequestaudio@1.0.0 (location: C:\Users\tudor\Documents\ChatGPT\hover-school-reinforcement-learning\artifacts\F450Validation\Library\PackageCache\com.unity.modules.unitywebrequestaudio)
+    com.unity.modules.unitywebrequesttexture@1.0.0 (location: C:\Users\tudor\Documents\ChatGPT\hover-school-reinforcement-learning\artifacts\F450Validation\Library\PackageCache\com.unity.modules.unitywebrequesttexture)
+    com.unity.modules.unitywebrequestwww@1.0.0 (location: C:\Users\tudor\Documents\ChatGPT\hover-school-reinforcement-learning\artifacts\F450Validation\Library\PackageCache\com.unity.modules.unitywebrequestwww)
+    com.unity.modules.vectorgraphics@1.0.0 (location: C:\Users\tudor\Documents\ChatGPT\hover-school-reinforcement-learning\artifacts\F450Validation\Library\PackageCache\com.unity.modules.vectorgraphics)
+    com.unity.modules.vehicles@1.0.0 (location: C:\Users\tudor\Documents\ChatGPT\hover-school-reinforcement-learning\artifacts\F450Validation\Library\PackageCache\com.unity.modules.vehicles)
+    com.unity.modules.video@1.0.0 (location: C:\Users\tudor\Documents\ChatGPT\hover-school-reinforcement-learning\artifacts\F450Validation\Library\PackageCache\com.unity.modules.video)
+    com.unity.modules.wind@1.0.0 (location: C:\Users\tudor\Documents\ChatGPT\hover-school-reinforcement-learning\artifacts\F450Validation\Library\PackageCache\com.unity.modules.wind)
+    com.unity.modules.xr@1.0.0 (location: C:\Users\tudor\Documents\ChatGPT\hover-school-reinforcement-learning\artifacts\F450Validation\Library\PackageCache\com.unity.modules.xr)
+    com.unity.modules.subsystems@1.0.0 (location: C:\Users\tudor\Documents\ChatGPT\hover-school-reinforcement-learning\artifacts\F450Validation\Library\PackageCache\com.unity.modules.subsystems)
+    com.unity.modules.hierarchycore@1.0.0 (location: C:\Users\tudor\Documents\ChatGPT\hover-school-reinforcement-learning\artifacts\F450Validation\Library\PackageCache\com.unity.modules.hierarchycore)
+    com.unity.test-framework@1.8.0 (location: C:\Users\tudor\Documents\ChatGPT\hover-school-reinforcement-learning\artifacts\F450Validation\Library\PackageCache\com.unity.test-framework@01a8b42f9cf6)
+    com.unity.ext.nunit@2.1.0 (location: C:\Users\tudor\Documents\ChatGPT\hover-school-reinforcement-learning\artifacts\F450Validation\Library\PackageCache\com.unity.ext.nunit@0198eae3b53e)
+    com.unity.burst@2.0.0 (location: C:\Users\tudor\Documents\ChatGPT\hover-school-reinforcement-learning\artifacts\F450Validation\Library\PackageCache\com.unity.burst@626e66ab421b)
+    com.unity.collections@6.6.0 (location: C:\Users\tudor\Documents\ChatGPT\hover-school-reinforcement-learning\artifacts\F450Validation\Library\PackageCache\com.unity.collections@c70d71c1212e)
+    com.unity.test-framework.performance@6.6.0 (location: C:\Users\tudor\Documents\ChatGPT\hover-school-reinforcement-learning\artifacts\F450Validation\Library\PackageCache\com.unity.test-framework.performance@816c370aad5b)
+[Subsystems] No new subsystems found in resolved package list.
+[Package Manager] Done registering packages in 0.01 seconds
+[ScriptCompilation] Requested script compilation because: AssetDatabase observed changes in script compilation related files
+Starting: C:\Program Files\Unity\Hub\Editor\6000.6.11f1\Editor\Data\Tools\BuildPipeline\bee_backend.exe --ipc --defer-dag-verification --dagfile="Library/Bee/1900b0aE.dag" --continue-on-failure --profile="Library/Bee/backend1.traceevents" ScriptAssemblies
+WorkingDir: C:/Users/tudor/Documents/ChatGPT/hover-school-reinforcement-learning/artifacts/F450Validation
+DisplayProgressbar: Compiling Scripts
+ExitCode: 0 Duration: 1s387ms
+[475/585    0s] ILPP-Configuration Library/ilpp-configuration.nevergeneratedoutput
+[581/585    0s] Csc Library/Bee/artifacts/1900b0aE.dag/Assembly-CSharp-Editor.dll (+2 others)
+[582/585    0s] ILPostProcess Library/Bee/artifacts/1900b0aE.dag/post-processed/Assembly-CSharp-Editor.dll (+pdb)
+Processing assembly Library/Bee/artifacts/1900b0aE.dag/Assembly-CSharp-Editor.dll, with 148 defines and 337 references
+
+processors: Unity.Jobs.CodeGen.JobsILPostProcessor, zzzUnity.Burst.CodeGen.BurstILPostProcessor
+
+1 processor(s) skipped this assembly
+
+running Unity.Jobs.CodeGen.JobsILPostProcessor
+[583/585    0s] CopyFiles Library/ScriptAssemblies/Assembly-CSharp-Editor.pdb
+[584/585    0s] CopyFiles Library/ScriptAssemblies/Assembly-CSharp-Editor.dll
+*** Tundra build success (1.34 seconds), 5 items updated, 585 evaluated
+AssetDatabase: script compilation time: 1.908900s
+Begin MonoManager ReloadAssembly
+Refreshing native plugins compatible for Editor in 8.69 ms, found 3 plugins.
+Native extension for Android target not found
+Native extension for WindowsStandalone target not found
+Refreshing native plugins compatible for Editor in 9.91 ms, found 3 plugins.
+ScheduleIndexationOnStartup MainProcess:True IndexOnStartup:True
+Scripting: successfully reloaded assembly
+- Finished resetting the current domain, in  0.836 seconds
+Domain Reload Profiling: 1799ms
+	BeginReloadAssembly (351ms)
+		DisableScriptedObjects (34ms)
+		CreateAndSetChildDomain (162ms)
+	RebuildCommonClasses (11ms)
+	RebuildNativeTypeToScriptingClass (16ms)
+	initialDomainReloadingComplete (81ms)
+	LoadAllAssembliesAndSetupDomain (502ms)
+		LoadAssemblies (286ms)
+		TypeCache.Refresh (104ms)
+			TypeCache.ScanAssembly (91ms)
+		AnalyzeDomain (32ms)
+			BuildScriptInfoCaches (28ms)
+	FinalizeReload (838ms)
+		SetupLoadedEditorAssemblies (0ms)
+			LogAssemblyErrors (3ms)
+			InitializePlatformSupportModulesInManaged (11ms)
+			BeforeProcessingInitializeOnLoad (175ms)
+			ProcessInitializeOnLoadAttributes (158ms)
+			ProcessInitializeOnLoadMethodAttributes (172ms)
+			AfterProcessingInitializeOnLoad (13ms)
+		AwakeInstancesAfterBackupRestoration (33ms)
+Starting new worker id: 0 with log in C:/Users/tudor/Documents/ChatGPT/hover-school-reinforcement-learning/artifacts/F450Validation/Logs/AssetImportWorkerHW0.log
+Refreshing native plugins compatible for Editor in 5.21 ms, found 3 plugins.
+
+Asset Pipeline Refresh (id=24d23d38b4f2f6d49be2d8e03cac0b8c): Total: 4.508 seconds - Initiated by InitialRefreshV2(ForceSynchronousImport)
+	(Values over 0.05ms)
+	Summary:
+		Imports: total=0 (actual=0, local cache=0, cache server=0)
+		Asset DB Process Time: managed=0 ms, native=1358 ms
+		Asset DB Callback time: managed=147 ms, native=33 ms
+		Scripting: domain reloads=1, domain reload time=1020 ms, compile time=1914 ms, other=34 ms
+		Project Asset Count: scripts=521, non-scripts=2309
+		Asset File Changes: new=0, changed=1, moved=0, deleted=0
+		Scan Filter Count: 0
+	InvokePackagesCallback: 21.625ms
+	ApplyChangesToAssetFolders: 0.987ms
+	Scan: 102.618ms
+	Collect global state as custom dependencies: 13.579ms
+	OnSourceAssetsModified: 0.749ms
+	CategorizeScriptCompilationAssets: 36.558ms
+	ProcessAssetsWithTransientArtifactChanges: 42.559ms
+	CategorizeAssets: 45.290ms
+	CompileScripts: 1913.727ms
+	ImportOutOfDateAssets: 885.603ms (861.561ms without children)
+		UnloadImportedAssets: 2.294ms
+		EnsureUptoDateAssetsAreRegisteredWithGuidPM: 1.038ms
+		ImportSchedulerStart: 20.688ms
+	PostProcessAllAssets: 152.032ms
+		XRBuildSystem.XRAssetImported 2.541ms
+		VCAutoAddAssetPostprocess 1.747ms
+		PostProcessCallbackCreateDeferredMaterials 0.090ms
+		MonoPostProcessAllAssets: 146.653ms
+			AssetPostprocessor.OnPostprocessAllAssets 78.242ms
+			StyleCatalogPostProcessor.OnPostprocessAllAssets 13.043ms
+			BuilderAssetPostprocessor.OnPostprocessAllAssets 12.916ms
+			WindowAssetPostprocessingWatcher.OnPostprocessAllAssets 11.246ms
+			SyncVS.PostprocessSyncProject 3.492ms
+			AssetChangedListener.OnPostprocessAllAssets 2.367ms
+			RetainedModeAssetPostprocessor.OnPostprocessAllAssets 1.850ms
+			ArtifactBrowserPostProcessor.OnPostprocessAllAssets 0.982ms
+			EditModeScopePostprocessor.OnPostprocessAllAssets 0.977ms
+			SpeedTree9Postprocessor.OnPostprocessAllAssets 0.909ms
+			TextAssetPostProcessor.OnPostprocessAllAssets 0.632ms
+			ModelAssetProcessor.OnPostprocessAllAssets 0.557ms
+			ReferencedClipsPostProcessor.OnPostprocessAllAssets 0.479ms
+			AudioMixerPostprocessor.OnPostprocessAllAssets 0.449ms
+			AssetEvents.OnPostprocessAllAssets 0.410ms
+			TerrainToolbarOverlayPostProcessor.OnPostprocessAllAssets 0.219ms
+			ThemePostprocessor.OnPostprocessAllAssets 0.204ms
+			AssetDatabaseCallbacks.OnPostprocessAllAssets 0.187ms
+			SpeedTreePostProcessor.OnPostprocessAllAssets 0.172ms
+			ConfigAssetsTracker.OnPostprocessAllAssets 0.162ms
+			RenderPipelineGlobalSettingsPostprocessor.OnPostprocessAllAssets 0.156ms
+			ScenarioDriftAssetsTracker.OnPostprocessAllAssets 0.122ms
+			AudioContainerPostProcessor.OnPostprocessAllAssets 0.111ms
+	PostAssetChangesProfiler: 9.771ms
+	UnloadStreamsBegin: 1.562ms
+	PersistCurrentRevisions: 0.124ms
+	GenerateScriptTypeHashes: 2.130ms
+	GenerateScriptTypeSerializationHashes: 4.423ms
+	Untracked: 1223.992ms
+
+Application.AssetDatabase Initial Refresh End
+Launched and connected shader compiler UnityShaderCompiler.exe after 0.03 seconds
+Scanning for USB devices : 3.800ms
+Initializing Unity extensions:
+[MODES] ModeService[none].Initialize
+[MODES] ModeService[none].LoadModes
+[MODES] Loading mode Default (0) for mode-current-id-Hover School - Reinforcement Learning
+Unloading 119 Unused Serialized files (Serialized files now loaded: 0)
+Unloading 2663 unused Assets / (17.1 MB). Loaded Objects now: 3240.
+Memory consumption went from 303.3 MB to 286.2 MB.
+Total: 11.268900 ms (FindLiveObjects: 0.282000 ms CreateObjectMapping: 0.100300 ms MarkObjects: 6.241800 ms  DeleteObjects: 4.535900 ms)
+
+Opening scene 'Assets/HoverSchool/Scenes/F450PhysicsLab.unity'
+Unloading 1 Unused Serialized files (Serialized files now loaded: 0)
+Loaded scene 'Assets/HoverSchool/Scenes/F450PhysicsLab.unity'
+	Deserialize:            4.346 ms
+	Integration:            24.346 ms
+	Integration of assets:  0.003 ms
+	Thread Wait Time:       0.024 ms
+	Total Operation Time:   28.720 ms
+Unloading 3 unused Assets / (2.5 KB). Loaded Objects now: 3427.
+Memory consumption went from 285.0 MB to 285.0 MB.
+Total: 8.229400 ms (FindLiveObjects: 0.230900 ms CreateObjectMapping: 0.042800 ms MarkObjects: 7.810700 ms  DeleteObjects: 0.035300 ms)
+
+F450_PHYSICS_CHECKS_PASSED: 7 checks. C:\Users\tudor\Documents\ChatGPT\hover-school-reinforcement-learning\artifacts/hardware/physics-checks.txt
+UnityEngine.Debug:ExtractStackTraceNoAlloc (byte*,int,string)
+UnityEngine.StackTraceUtility:ExtractStackTrace ()
+UnityEngine.DebugLogHandler:Internal_Log (UnityEngine.LogType,UnityEngine.LogOption,string,UnityEngine.Object)
+UnityEngine.DebugLogHandler:LogFormat (UnityEngine.LogType,UnityEngine.Object,string,object[])
+UnityEngine.Logger:Log (UnityEngine.LogType,object)
+UnityEngine.Debug:Log (object)
+HoverSchool.Editor.F450PhysicsChecks:Run () (at Assets/HoverSchool/Editor/F450PhysicsChecks.cs:78)
+HoverSchool.Editor.F450LabBuilder:CreateAndVerify () (at Assets/HoverSchool/Editor/F450LabBuilder.cs:19)
+
+(Filename: Assets/HoverSchool/Editor/F450PhysicsChecks.cs Line: 78)
+
+F450_PREVIEW_SAVED: C:\Users\tudor\Documents\ChatGPT\hover-school-reinforcement-learning\artifacts/hardware/f450-model-preview.png
+UnityEngine.Debug:ExtractStackTraceNoAlloc (byte*,int,string)
+UnityEngine.StackTraceUtility:ExtractStackTrace ()
+UnityEngine.DebugLogHandler:Internal_Log (UnityEngine.LogType,UnityEngine.LogOption,string,UnityEngine.Object)
+UnityEngine.DebugLogHandler:LogFormat (UnityEngine.LogType,UnityEngine.Object,string,object[])
+UnityEngine.Logger:Log (UnityEngine.LogType,object)
+UnityEngine.Debug:Log (object)
+HoverSchool.Editor.F450LabBuilder:CreateAndVerify () (at Assets/HoverSchool/Editor/F450LabBuilder.cs:38)
+
+(Filename: Assets/HoverSchool/Editor/F450LabBuilder.cs Line: 38)
+
+Batchmode quit successfully invoked - shutting down!
+Worker ready: AssetImportWorkerHW0 0
+Killing ADB server in 2.0997332 seconds.
+Importing 'GUID: 0000000000000000b000000000000000 - Path: ProjectSettings/EditorBuildSettings.asset' with importer (LibraryAssetImporter)
+Imported 'GUID: 0000000000000000b000000000000000' -> (Import Result ID: '2b1be1d219e6be64450d2c7ed783e813') in 0.005 seconds [static dependencies only]. Details - ImportResultOutputID=0a89a5c5f492143e0fa186859e17ba6f DependenciesID=3c1d41cc13792d3400b3340093bf714e StaticDependenciesID=e5813f5edc341ce279713fc512cdffdc 
+Refreshing native plugins compatible for Editor in 5.46 ms, found 3 plugins.
+Asset Pipeline Refresh (id=03c16ebbefba525419ea0008cb171a95): Total: 0.040 seconds - Initiated by StopAssetImportingV2(NoUpdateAssetOptions)
+[Physics::Module] Cleanup current backend.
+[Physics::Module] Id: 0xf2b8ea05
+Input System module state changed to: ShutdownInProgress.
+Input Polling Thread exited.
+Input System module state changed to: Shutdown.
+[Licensing::IpcConnector] LicenseClient-tudor-1.19.0-notifications channel disconnected successfully.
+[Licensing::IpcConnector] LicenseClient-tudor-1.19.0 channel disconnected successfully.
+Lingering sessions upon destruction of worker manager
+Unity Data Store service was successfully shut down
+UDS shutting down local client system
+AcceleratorClientConnectionCallback - disconnected - :0
+Cleanup mono
+CodeReloadManager destroyed
+Exiting batchmode successfully now!
+[ExitDontLaunchBugReporter] Exiting without the bug reporter. Application will exit with return code 0

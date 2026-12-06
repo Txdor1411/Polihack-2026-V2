@@ -1,0 +1,19 @@
+{
+  "deposited_mass_g_by_feature": {
+    "Custom": 0.072,
+    "Support interface": 0.885,
+    "Support": 4.767,
+    "Outer wall": 8.788,
+    "Gap infill": 1.911,
+    "Inner wall": 27.365,
+    "Overhang wall": 0.664,
+    "Internal solid infill": 1.283,
+    "Bridge": 0.404,
+    "Sparse infill": 1.474,
+    "Floating vertical shell": 0.393,
+    "Top surface": 0.74
+  },
+  "object_only_approx_g": 43.02,
+  "slicer_total_with_supports_g": 48.75,
+  "method": "Sum positive extrusions with XY movement for all object features; excludes Support, Support interface and Custom priming."
+}

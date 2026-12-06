@@ -1,0 +1,11 @@
+PASS: Initial +1.0 m/s motion requests opposing pitch
+PASS: Brakes +1.0 m/s to 0.0004 m/s in 6 s with translational drag disabled
+PASS: Initial -1.0 m/s motion requests opposing pitch
+PASS: Brakes -1.0 m/s to -0.0004 m/s in 6 s with translational drag disabled
+PASS: A 90-degree heading brakes world-X motion to 0.0004 m/s
+PASS: Observed trial gains Kp=0.5/Kd=0.1 also brake to 0.0004 m/s
+PASS: Descending while tilted does not contaminate the horizontal forward-speed reading
+PASS: Large speed errors respect the 10-degree tilt limit and motor bounds
+PASS: Manual pitch mode still tracks +5 degrees with speed control disabled
+PASS: With default drag: target 1 gives 0.7197 m/s; target 0 then gives 0.0004 m/s
+PASS: The disable handler releases all four motor commands to zero

@@ -1,0 +1,24 @@
+PASS: Hands-off hover for 15 s: error 0.0000 m, speed 0.0000 m/s
+PASS: 5 N right push: peak 0.571 m, final 0.0011 m, speed 0.0016 m/s, lowest 1.995 m
+PASS: 5 N left push: peak 0.571 m, final 0.0011 m, speed 0.0016 m/s, lowest 1.995 m
+PASS: 5 N forward push: peak 0.571 m, final 0.0011 m, speed 0.0016 m/s, lowest 1.995 m
+PASS: 5 N back push: peak 0.571 m, final 0.0011 m, speed 0.0016 m/s, lowest 1.995 m
+PASS: 5 N up push: peak 0.303 m, final 0.0000 m, speed 0.0000 m/s, lowest 1.996 m
+PASS: 5 N down push: peak 0.303 m, final 0.0000 m, speed 0.0000 m/s, lowest 1.697 m
+PASS: 10 N right push: peak 1.286 m, final 0.0015 m, speed 0.0035 m/s, lowest 1.988 m
+PASS: 10 N left push: peak 1.286 m, final 0.0005 m, speed 0.0008 m/s, lowest 1.988 m
+PASS: 10 N forward push: peak 1.286 m, final 0.0002 m, speed 0.0014 m/s, lowest 1.988 m
+PASS: 10 N back push: peak 1.286 m, final 0.0015 m, speed 0.0035 m/s, lowest 1.988 m
+PASS: 10 N up push: peak 0.678 m, final 0.0000 m, speed 0.0000 m/s, lowest 1.991 m
+PASS: 10 N down push: peak 0.678 m, final 0.0000 m, speed 0.0000 m/s, lowest 1.322 m
+PASS: Angular disturbance on axis 0 recovers: angle 0.000 deg, position 0.0013 m
+PASS: Angular disturbance on axis 1 recovers: angle 0.000 deg, position 0.0000 m
+PASS: Angular disturbance on axis 2 recovers: angle 0.000 deg, position 0.0013 m
+PASS: Diagonal push at a 90-degree heading recovers position and yaw
+PASS: Three-axis initial motion stops without drag: error 0.0028 m, speed 0.0014 m/s
+PASS: Repeated pushes during recovery still return to the original hover point
+PASS: Hover here captures a new target without resetting position or velocity
+PASS: The captured hover point is held after stopping existing motion
+PASS: The old pitch exercise cannot compete for motor commands
+PASS: Motors off stays off; no hidden position or velocity locking
+PASS: Reset hover restores the start point and resumes control

@@ -1,0 +1,19 @@
+PASS: V2 motor range includes off, nominal hover and full thrust
+PASS: Motor mapping is monotonic and clamped outside the action range
+PASS: Perfect settled heading earns one reward unit per second
+PASS: 90 and 180 degree heading errors reduce reward
+PASS: Spinning while otherwise hovering reduces reward
+PASS: Position drift and motion reduce reward
+PASS: Persistent offset is remembered with bounded integral windup
+PASS: Position memory resets during wide excursions or tumbles
+PASS: V1 playground keeps control beyond distance/altitude/tilt limits
+PASS: V2 playground keeps control beyond distance/altitude/tilt limits
+PASS: V2 training allows inverted states and recovery beyond two metres
+PASS: Original V1 training termination contract remains intact
+PASS: Training-only crash and far-away reset conditions remain available
+PASS: Non-finite physics is rejected in every mode
+PASS: First lesson retains gentle near-level starts
+PASS: Final lesson includes fully inverted and wide-offset airborne starts
+PASS: Original policy still receives 16 observations
+PASS: V2 receives 22 observations including the desired heading
+PASS: Heading observation distinguishes yaw rotations that world-up alone cannot
