@@ -2,7 +2,7 @@ import AsyncStorage from '@react-native-async-storage/async-storage';
 import Constants from 'expo-constants';
 import { StatusBar } from 'expo-status-bar';
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
-import { Animated, KeyboardAvoidingView, Linking, Pressable, StyleSheet, Text, TextInput, useWindowDimensions, View, type StyleProp, type ViewStyle } from 'react-native';
+import { Animated, KeyboardAvoidingView, Linking, Pressable, StyleSheet, Text, TextInput, useWindowDimensions, View, type StyleProp, type ViewProps, type ViewStyle } from 'react-native';
 import { SafeAreaProvider, useSafeAreaInsets } from 'react-native-safe-area-context';
 import { WebView, type WebViewMessageEvent } from 'react-native-webview';
 import { AlertsPanel, type Actions } from './src/Alerts';
@@ -17,7 +17,7 @@ import { C, CTL, GAP, MID, WIDE } from './src/theme';
 
 // Aplicatia de tableta a statiei de baza. Harta e pagina statiei (base_station.py), incarcata intr-un WebView in modul
 // "doar harta" (?embed=1). Panourile, bara de file si butoanele hartii sunt native, din Liquid Glass-ul sistemului.
-// Aplicatia citeste aceleasi date (GET /api/state, o data pe secunda) si apasa aceleasi butoane (POST /api/ack, /api/alert).
+// Aplicatia citeste aceleasi date (GET /api/state, o data pe secunda) si apasa aceleasi butoane (POST /api/alert).
 
 const SAVED = 'station';
 
@@ -152,6 +152,7 @@ function Station() {
   const [reveal, setReveal] = useState<{ key: string; n: number } | null>(null);
   const [tab, setTab] = useState<Tab>('alerts');
   const [alertsOpen, setAlertsOpen] = useState(true);
+  const [alertsHeight, setAlertsHeight] = useState(0);
   const [fleetPref, setFleetPref] = useState<boolean | null>(null); // null = cum cere latimea ferestrei
   const [menuOpen, setMenuOpen] = useState(false);
 
@@ -206,7 +207,6 @@ function Station() {
   );
   const actions = useMemo<Actions>(
     () => ({
-      ack: (id) => post('/api/ack?id=' + id),
       act: (id, action, drone) => post('/api/alert?id=' + id + '&action=' + action + (drone === undefined ? '' : '&drone=' + drone)),
     }),
     [post],
@@ -226,20 +226,22 @@ function Station() {
   const stageL = fleetOpen ? L + fleetW + GAP : L;
   const stageR = alertsShown ? R + alertsW + GAP : R;
   const sheetTop = Math.round(H * 0.44);
-  const sheetGap = bottom + TAB_H + 10; // panoul de jos se opreste deasupra barei de file
+  const tabBottom = W <= 600 ? bottom + 64 : bottom;
+  const sheetGap = tabBottom + TAB_H + 10; // panoul de jos se opreste deasupra barei de file
   const sheetW = W - ins.left - ins.right - 16;
   const showSheet = !wide && tab !== 'map';
+  const alertBottom = alertsShown && alertsHeight > 0 ? top + alertsHeight : 0;
 
   // Spunem paginii cat loc liber are harta: acolo isi aseaza notele, scara si video si tot acolo incadreaza traseul.
   const emb = wide
     ? { t: top, r: stageR, b: bottom, l: stageL, pad: 0, notes: fleetOpen ? 0 : CTL + GAP }
     : showSheet
       ? { t: top, r: R, b: H - sheetTop + GAP, l: L, pad: Math.max(0, H - sheetTop + GAP - 42), notes: 0 }
-      : { t: top, r: R, b: bottom + TAB_H + GAP, l: L, pad: 0, notes: 0 };
+      : { t: top, r: R, b: tabBottom + TAB_H + GAP, l: L, pad: 0, notes: 0 };
   useEffect(() => {
     if (!webReady) return;
-    js('station.insets(' + [emb.t, emb.r, emb.b, emb.l, emb.pad, emb.notes].map(Math.round).join(',') + ')');
-  }, [webReady, emb.t, emb.r, emb.b, emb.l, emb.pad, emb.notes, js]);
+    js('station.insets(' + [emb.t, emb.r, emb.b, emb.l, emb.pad, emb.notes, alertBottom, R].map(Math.round).join(',') + ')');
+  }, [webReady, emb.t, emb.r, emb.b, emb.l, emb.pad, emb.notes, alertBottom, R, js]);
   useEffect(() => {
     if (webReady) js('station.select(' + JSON.stringify(selRef.current) + ',false)');
   }, [webReady, js]);
@@ -339,6 +341,7 @@ function Station() {
           containerStyle={st.web}
           originWhitelist={['*']}
           onMessage={onMessage}
+          onLoadStart={() => { setInfo(null); setWebReady(0); select(null); }}
           onLoadEnd={() => setWebReady((n) => n + 1)}
           onContentProcessDidTerminate={() => web.current?.reload()}
           // linkurile din atribuirea hartii se deschid in Safari, nu peste harta
@@ -361,12 +364,17 @@ function Station() {
         />
       ) : null}
 
-      {everOk && s ? (
+      {everOk && s && (info ? !info.loading : webReady > 0) ? (
         <View style={[StyleSheet.absoluteFill, st.over]}>
           {wide ? (
             <>
-              {fleetOpen ? <Sheet style={{ left: L, top, width: fleetW, maxHeight: H - top - bottom }}>{fleet}</Sheet> : null}
-              {alertsShown ? <Sheet style={{ right: R, top, width: alertsW, maxHeight: H - top - bottom }}>{alerts}</Sheet> : null}
+              {fleetOpen ? <Sheet style={{ left: L, top, width: fleetW, maxHeight: H - top - bottom - 78 }}>{fleet}</Sheet> : null}
+              {alertsShown ? (
+                <Sheet style={{ right: R, top, width: alertsW, maxHeight: H - top - bottom }}
+                  onLayout={(e) => setAlertsHeight(e.nativeEvent.layout.height)}>
+                  {alerts}
+                </Sheet>
+              ) : null}
             </>
           ) : showSheet ? (
             <Sheet fixed style={{ left: ins.left + 8, right: ins.right + 8, top: sheetTop, bottom: sheetGap }}>
@@ -424,7 +432,7 @@ function Station() {
           </View>
 
           {wide ? null : (
-            <View style={[st.tabsWrap, { bottom }]}>
+            <View style={[st.tabsWrap, { bottom: tabBottom }]}>
               <TabBar tab={tab} onTab={setTab} review={review} width={W - ins.left - ins.right} />
             </View>
           )}
@@ -489,9 +497,9 @@ function Station() {
 }
 
 // Un panou de sticla. Pe ecran lat se strange dupa continut (pana la inaltimea ferestrei); jos, pe ecran ingust, e fix.
-function Sheet({ style, fixed, children }: { style: StyleProp<ViewStyle>; fixed?: boolean; children: ReactNode }) {
+function Sheet({ style, fixed, children, onLayout }: { style: StyleProp<ViewStyle>; fixed?: boolean; children: ReactNode; onLayout?: ViewProps['onLayout'] }) {
   return (
-    <Glass radius={28} style={[st.sheet, style]}>
+    <Glass radius={28} style={[st.sheet, style]} onLayout={onLayout}>
       <View style={[st.sheetIn, fixed ? { flex: 1 } : { flexShrink: 1 }]}>{children}</View>
     </Glass>
   );

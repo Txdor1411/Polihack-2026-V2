@@ -1,29 +1,79 @@
-"""Drone SIMULATE pentru harta de la baza: trimit doar mesaje de stare, marcate vizibil ca simulate.
-   python fake_fleet.py --lat 46.7712 --lon 23.6236 --n 3"""
+"""Send simulated fleet telemetry along the route currently served by the station."""
 import argparse
+from bisect import bisect_right
+import json
 import math
 import time
+from urllib.request import urlopen
 
 import config as C
 from link import FLAG_SIM, MSG_STATUS, Packet, UdpLink
 
-ap = argparse.ArgumentParser()
-ap.add_argument("--lat", type=float, required=True)
-ap.add_argument("--lon", type=float, required=True)
-ap.add_argument("--n", type=int, default=3)
-ap.add_argument("--base-host", default=C.BASE_HOST)
-args = ap.parse_args()
 
-link = UdpLink(args.base_host, C.BASE_UDP_PORT)
-t0, seq = time.time(), 0
-while True:
-    t = time.time() - t0
-    for i in range(args.n):
-        # fiecare drona patruleaza un sector de ~150 m, inainte si inapoi
-        phase = math.sin(t / 20 + i)
-        lat = args.lat + (i + 1) * 0.0015
-        lon = args.lon + phase * 0.001
-        battery = max(5, 100 - int((t / 6 + i * 23) % 95))     # rotatie: fiecare se descarca pe rand
-        seq += 1
-        link.send(Packet(MSG_STATUS, 10 + i, seq, FLAG_SIM, lat=lat, lon=lon, battery_pct=battery))
-    time.sleep(C.STATUS_PERIOD_S)
+def read_course(url):
+    with urlopen(url, timeout=2) as response:
+        lines = [f for f in json.load(response)["features"] if f["geometry"]["type"] == "LineString"]
+    if not lines:
+        raise ValueError("No line in station route")
+    course = next((f for f in lines if (f.get("properties") or {}).get("role") == "route"), lines[0])
+    points = course["geometry"]["coordinates"]
+    lengths = [0.0]
+    for (x, y), (xx, yy) in zip(points, points[1:]):
+        lengths.append(lengths[-1] + 111320 * math.hypot((xx-x)*math.cos(math.radians((y+yy)/2)), yy-y))
+    if lengths[-1] <= 0:
+        raise ValueError("Empty course")
+    return points, lengths
+
+
+def position(points, lengths, distance):
+    total = lengths[-1]
+    along = distance % total
+    i = bisect_right(lengths, along) - 1
+    fraction = (along - lengths[i]) / (lengths[i+1] - lengths[i])
+    return tuple(a + fraction * (b-a) for a, b in zip(points[i], points[i+1]))
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--lat", type=float)
+    parser.add_argument("--lon", type=float)
+    parser.add_argument("--n", type=int, default=9)
+    parser.add_argument("--base-host", default=C.BASE_HOST)
+    parser.add_argument("--http-port", type=int, default=C.BASE_HTTP_PORT)
+    args = parser.parse_args()
+    if (args.lat is None) != (args.lon is None) or not 1 <= args.n <= 255:
+        parser.error("Supply both starting coordinates or neither, and 1 to 255 drones")
+    url = f"http://{args.base_host}:{args.http_port}/route.geojson"
+    link = UdpLink(args.base_host, C.BASE_UDP_PORT)
+    course, next_check, start, offset, seq = None, 0, 0, 0, 0
+    try:
+        while True:
+            now = time.monotonic()
+            if now >= next_check:
+                next_check = now + 5
+                try:
+                    current = read_course(url)
+                except (OSError, ValueError, KeyError):
+                    course = None
+                else:
+                    if current != course:
+                        course, start = current, now
+                        points, lengths = course
+                        if args.lat is not None:
+                            i = min(range(len(points)), key=lambda j: math.hypot(
+                                (points[j][0]-args.lon)*math.cos(math.radians(args.lat)), points[j][1]-args.lat))
+                            offset = lengths[i]
+            if course:
+                elapsed = now - start
+                for i in range(args.n):
+                    lon, lat = position(points, lengths, offset + elapsed * 6 + lengths[-1] * (i + 0.5) / args.n)
+                    battery = max(5, 100 - int((elapsed / 6 + i * 23) % 95))
+                    seq += 1
+                    link.send(Packet(MSG_STATUS, i + 1, seq, FLAG_SIM, lat=lat, lon=lon, battery_pct=battery))
+            time.sleep(C.STATUS_PERIOD_S)
+    finally:
+        link.close()
+
+
+if __name__ == "__main__":
+    main()

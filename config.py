@@ -1,6 +1,7 @@
 """Toate valorile de reglat sunt aici. Calibrati-le pe hardware-ul vostru."""
 
 # --- Camera ---
+LAPTOP_CAMERA_DRONE_ID = 1
 FRAME_W = 640
 FRAME_H = 480
 HFOV_DEG = 62.0          # unghi orizontal de vedere al camerei (Pi Camera v2 ~62)
@@ -71,7 +72,7 @@ MAP_VECTOR_URL = "https://tiles.openfreemap.org/planet"
 MAP_GLYPHS_URL = "https://tiles.openfreemap.org/fonts/{fontstack}/{range}.pbf"   # fonturile numelor de pe harta
 # Aspectul "teren" (map_fx.js): sol desenat de shader din relief, copaci si cladiri 3D, shader final. False = harta simpla.
 MAP_FX = True
-MAP_FX_TILE_PX = 0           # latura unei tigle de sol desenate local; 0 = automat (1024 pe ecrane dense, altfel 512)
+MAP_FX_TILE_PX = 256         # procedural ground texture; route and labels render independently
 MAP_FX_SHADE = 1.6           # cat de apasat e relieful in lumina si umbre (nu schimba geometria)
 MAP_SUN_AZIMUTH_DEG = 262    # de unde bate soarele (grade de la nord, in sensul acelor de ceas); din stanga vederii de pornire
 MAP_SUN_ALTITUDE_DEG = 38    # cat de sus e soarele; mai jos = umbre mai lungi
@@ -80,9 +81,9 @@ MAP_SUN_ALTITUDE_DEG = 38    # cat de sus e soarele; mai jos = umbre mai lungi
 # se pun in jurul punctului privit (metri), max = cati cel mult, routeClear = culoar liber pe langa traseu (metri),
 # conifers = cati sunt brazi la munte (de la ~700 m in sus; spre ses scad treptat, in oras raman mai mult foioase),
 # urban = cat de des apar copaci prin cartiere, in curti si intre blocuri (0 = deloc; mai multi unde satelitul vede verde).
-MAP_TREES = {"spacing": 16, "density": 0.9, "conifers": 0.65, "bushes": 0.02, "scale": 0.85, "minZoom": 13.3,
-             "radius": 3000, "max": 16000, "routeClear": 14, "urban": 0.8}
-MAP_POST_FX = {"enabled": True, "sharpen": 0.35, "contrast": 0.18, "saturation": 1.06, "vignette": 0.22}
+MAP_TREES = {"spacing": 24, "density": 0.9, "conifers": 0.65, "bushes": 0.02, "scale": 0.85, "minZoom": 13.3,
+             "radius": 1500, "max": 3000, "routeClear": 14, "urban": 0.8}
+MAP_POST_FX = {"enabled": False, "sharpen": 0.35, "contrast": 0.18, "saturation": 1.06, "vignette": 0.22}
 # Drona cu trusa: viteza de croaziera presupusa (m/s), folosita doar pentru timpul estimat afisat in statia de baza.
 # Statia nu comanda drona; "Send Kit Drone" doar noteaza trimiterea.
 KIT_DRONE_SPEED_MPS = 8.0
