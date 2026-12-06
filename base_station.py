@@ -1016,7 +1016,7 @@ async function tick(){let s;try{s=await (await fetch('/api/state')).json();}catc
  const bk=s.boot+':'+s.route;if(boot===undefined)boot=bk;else if(bk!==boot&&!drawPts){location.reload();return;}
  // cu video prin statie: cand sursa nu raspunde, mesajul acopera ultimul cadru ramas; cand revine, fluxul se reia
  if(vimg&&s.video===false&&!vidDown){vidDown=true;vidShow();}
- if(vimg&&s.video===true&&vidDown&&!vidWas){vimg.src=VSRC;}
+ if(vimg&&s.video===true&&vidDown&&!vidWas){vimg.src=VSRC+(VSRC.indexOf('?')<0?'?':'&')+'r='+Date.now();}
  vidWas=s.video;
  linkState(true);lastState=s;render(s);       // panoul nu depinde de harta
  toastSync(s);hereKeep(s);
@@ -1107,22 +1107,53 @@ def video_html():
             '<path d="M14 5h5v5 M19 5l-6 6 M10 19H5v-5 M5 19l6-6"/></svg></button></figure>')
 
 
-_video = [0.0, None]
+VIDEO_STALE_S = 3.0                  # fara cadru nou atat timp, sursa e socotita oprita
+_frames = threading.Condition()
+_frame = {"jpeg": None, "at": 0.0, "n": 0}
+_feed = []                           # firul care citeste sursa, pornit la prima cerere
+
+
+def video_feed():
+    """Citeste fara oprire fluxul MJPEG de la --video si tine minte ultimul cadru. Daca sursa cade sau ingheata (program
+    repornit, camera scoasa), se leaga din nou; paginile deschise raman pe /video si primesc cadrele cand revin."""
+    while True:
+        try:
+            with urllib.request.urlopen(VIDEO_URL, timeout=4) as up:       # si citirea are 4 s: o sursa muta se reia
+                buf = b""
+                while True:
+                    chunk = up.read1(65536)
+                    if not chunk:
+                        break
+                    buf += chunk
+                    while True:
+                        start = buf.find(b"\xff\xd8")
+                        end = buf.find(b"\xff\xd9", start + 2) if start >= 0 else -1
+                        if end < 0:
+                            break
+                        with _frames:
+                            _frame.update(jpeg=buf[start:end + 2], at=time.time(), n=_frame["n"] + 1)
+                            _frames.notify_all()
+                        buf = buf[end + 2:]
+                    if len(buf) > 4_000_000:                               # nu e un flux de imagini
+                        break
+        except (OSError, ValueError):
+            pass
+        time.sleep(1)
+
+
+def video_start():
+    with _frames:
+        if not _feed:
+            _feed.append(threading.Thread(target=video_feed, daemon=True))
+            _feed[0].start()
 
 
 def video_up():
-    """Cu --relay-video: raspunde sursa de imagine? (None fara releu.) Pagina ascunde atunci ultimul cadru ramas pe ecran."""
+    """Cu --relay-video: vin cadre noi de la sursa? (None fara releu.) Pagina acopera atunci ultimul cadru ramas pe ecran."""
     if not (VIDEO_RELAY and VIDEO_URL):
         return None
-    if time.time() - _video[0] > 2:
-        u = urlparse(VIDEO_URL)
-        try:
-            socket.create_connection((u.hostname, u.port or 80), timeout=0.3).close()
-            _video[1] = True
-        except (OSError, TypeError):
-            _video[1] = False
-        _video[0] = time.time()
-    return _video[1]
+    video_start()
+    return time.time() - _frame["at"] < VIDEO_STALE_S
 
 
 def load_route(path):
@@ -1151,26 +1182,26 @@ class Handler(BaseHTTPRequestHandler):
         self.wfile.write(body)
 
     def relay_video(self):
-        """Trece mai departe fluxul MJPEG de la --video. Tableta are atunci nevoie doar de portul statiei, iar sursa
-        poate asculta numai pe laptop (127.0.0.1)."""
+        """Fluxul MJPEG de la --video, dat mai departe din ultimul cadru citit de video_feed. Tableta are nevoie doar de
+        portul statiei, sursa poate asculta numai pe laptop (127.0.0.1), iar legatura ramane deschisa cat sursa lipseste."""
+        video_start()
+        self.send_response(200)
+        self.send_header("Content-Type", "multipart/x-mixed-replace; boundary=frame")
+        self.send_header("Cache-Control", "no-store")
+        self.end_headers()
+        sent = 0
         try:
-            up = urllib.request.urlopen(VIDEO_URL, timeout=5)
-        except (OSError, ValueError):
-            self._send(502, b"video source not reachable", "text/plain")
-            return
-        with up:
-            self.send_response(200)
-            self.send_header("Content-Type", up.headers.get("Content-Type") or "multipart/x-mixed-replace; boundary=frame")
-            self.send_header("Cache-Control", "no-store")
-            self.end_headers()
-            try:
-                while True:
-                    chunk = up.read1(65536)
-                    if not chunk:
-                        break
-                    self.wfile.write(chunk)
-            except OSError:                  # pagina s-a inchis sau sursa s-a oprit
-                pass
+            while True:
+                with _frames:
+                    _frames.wait_for(lambda: _frame["n"] != sent, timeout=10)
+                    n, jpeg = _frame["n"], _frame["jpeg"]
+                if n == sent or jpeg is None:
+                    continue
+                sent = n
+                self.wfile.write(b"--frame\r\nContent-Type: image/jpeg\r\nContent-Length: %d\r\n\r\n" % len(jpeg)
+                                 + jpeg + b"\r\n")
+        except OSError:                      # pagina s-a inchis
+            pass
 
     def do_GET(self):
         path = urlparse(self.path).path
