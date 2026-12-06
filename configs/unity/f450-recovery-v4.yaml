@@ -1,0 +1,62 @@
+# Use the project wrapper: curriculum "reward" input is measured episode success,
+# independent of PPO rewards. 0.79 means >=32/40 successes (the built-in test is >).
+behaviors:
+  F450RecoveryV4:
+    trainer_type: ppo
+    hyperparameters:
+      batch_size: 256
+      buffer_size: 4096
+      learning_rate: 0.00015
+      learning_rate_schedule: constant
+      beta: 0.0001
+      beta_schedule: constant
+      epsilon: 0.15
+      epsilon_schedule: constant
+      lambd: 0.95
+      num_epoch: 3
+    network_settings:
+      normalize: true
+      hidden_units: 128
+      num_layers: 3
+    reward_signals:
+      extrinsic:
+        gamma: 0.995
+        strength: 1.0
+    max_steps: 3000000
+    time_horizon: 256
+    summary_freq: 2048
+    checkpoint_interval: 25000
+    keep_checkpoints: 20
+environment_parameters:
+  recovery_stage:
+    curriculum:
+      - name: QuietHover
+        completion_criteria: &quality_gate
+          measure: reward
+          behavior: F450RecoveryV4
+          signal_smoothing: false
+          min_lesson_length: 40
+          threshold: 0.79
+          require_reset: true
+        value: 0
+      - name: VerticalBraking
+        completion_criteria: *quality_gate
+        value: 1
+      - name: SmallPushes
+        completion_criteria: *quality_gate
+        value: 2
+      - name: TiltAndPositionRecovery
+        completion_criteria: *quality_gate
+        value: 3
+      - name: LargeAttitudeRecovery
+        completion_criteria: *quality_gate
+        value: 4
+      - name: FullOrientationDrops
+        value: 5
+engine_settings:
+  time_scale: 10
+  width: 1100
+  height: 650
+  quality_level: 2
+  target_frame_rate: 60
+  no_graphics: false

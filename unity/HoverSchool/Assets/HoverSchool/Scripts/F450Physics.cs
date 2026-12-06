@@ -47,6 +47,7 @@ namespace HoverSchool
 
         public Rigidbody Body => body;
         public float TotalThrustN => thrust[0] + thrust[1] + thrust[2] + thrust[3];
+        public float MotorThrustN(int index) => thrust[index];
         public float AirspeedMps => body == null ? 0f : (body.linearVelocity - windVelocityWorld).magnitude;
 
         private void Awake()

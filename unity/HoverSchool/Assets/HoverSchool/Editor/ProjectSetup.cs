@@ -12,6 +12,10 @@ namespace HoverSchool.Editor
 {
     public static class ProjectSetup
     {
+        // Isolated command-line validation can build a source copy without taking over
+        // the owner's open Editor. Normal builds retain the repository-relative default.
+        public static string RepositoryRoot => Environment.GetEnvironmentVariable("HOVER_REPO_ROOT")
+            ?? Path.GetFullPath(Path.Combine(Application.dataPath, "../../.."));
         private const string ScenePath = "Assets/HoverSchool/Scenes/ConnectionCheck.unity";
 
         [MenuItem("Hover School/Open Connection Check")]
@@ -89,18 +93,29 @@ namespace HoverSchool.Editor
         public static void BuildConnectionCheck()
         {
             EnsureConnectionCheckScene();
-            var repoRoot = Path.GetFullPath(Path.Combine(Application.dataPath, "../../.."));
-            var output = Path.Combine(repoRoot, "artifacts/unity/build/ConnectionCheck.exe");
+            BuildScene(ScenePath, "ConnectionCheck");
+        }
+
+        [MenuItem("Hover School/Build Drone Training (Windows)")]
+        public static void BuildDroneTraining()
+        {
+            BuildScene("Assets/HoverSchool/Scenes/DroneTraining.unity", "DroneTraining");
+        }
+
+        public static void BuildScene(string scene, string name)
+        {
+            var repoRoot = RepositoryRoot;
+            var output = Path.Combine(repoRoot, "artifacts/unity/build", name + ".exe");
             Directory.CreateDirectory(Path.GetDirectoryName(output));
             var report = BuildPipeline.BuildPlayer(new BuildPlayerOptions
             {
-                scenes = new[] { ScenePath },
+                scenes = new[] { scene },
                 locationPathName = output,
                 target = BuildTarget.StandaloneWindows64,
                 options = BuildOptions.Development
             });
             if (report.summary.result != BuildResult.Succeeded)
-                throw new Exception("Connection check build failed: " + report.summary.result);
+                throw new Exception(name + " build failed: " + report.summary.result);
             Debug.Log("HOVER_SCHOOL: Built " + output);
         }
 

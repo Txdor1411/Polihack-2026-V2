@@ -35,6 +35,9 @@ wandb/
 *.pth
 *.onnx
 *.ckpt
+# Local generated inference scene and its checkpoint are recreated by the Unity menu.
+unity/HoverSchool/Assets/HoverSchool/LocalPlayground/
+unity/HoverSchool/Assets/HoverSchool/LocalPlayground.meta
 *.mp4
 *.avi
 
@@ -58,6 +61,9 @@ unity/**/*.csproj
 unity/**/*.sln
 unity/**/*.slnx
 unity/**/.vsconfig
+# Generated ML-Agents timing reports (existing tracked diagnostic evidence is retained).
+unity/**/Assets/ML-Agents/Timers/*.json
+unity/**/Assets/ML-Agents/Timers/*.json.meta
 unity/**/*.pidb
 unity/**/*.pdb
 unity/**/*.mdb

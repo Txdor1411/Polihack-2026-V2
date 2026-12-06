@@ -12,10 +12,17 @@
 ## Next
 
 - [ ] Capture the [technical brief](technical-brief.md).
-- [ ] Add the quadcopter ML-Agents environment using agreed observations, actions, reward and evaluation criteria.
+- [x] Add the initial quadcopter ML-Agents hover environment; see the flight experiment in the technical brief.
 - [ ] Install Unity Web Build Support and test the browser inference route.
-- [ ] Run a small learning experiment and save its configuration/checkpoints.
-- [ ] Evaluate held-out initial conditions separately from training.
+- [x] Run a small learning experiment and save its configuration/checkpoints (150,095 decisions).
+- [x] Evaluate fresh reset seeds separately from training: 100 episodes in the original still-air distribution; [results](hover-evaluation.md).
+- [x] Prepare and validate [Recovery V2](recovery-v2.md): heading reference, spin penalties, position memory, 60-second episodes and recovery curriculum; remove playground cutoffs.
+- [x] Owner ran V2 to 501,673 steps; a 449,886-step diagnostic found a ground-spin failure, not successful hover.
+- [x] Prepare corrected V3 reward, real ground-contact termination and gentler initial motor exploration; preserve previous checkpoints.
+- [x] Owner trained V3 to 1,000,148 steps; [40-trial evaluation](recovery-v3-evaluation.md) found persistent vertical oscillation, no sustained settled hover and failed hardest recovery trials. Curriculum remained at lesson 0.
+- [x] Prepare and validate [V4](recovery-v4.md): velocity/braking reward, motor-state observations and measured curriculum gates; 70 Unity checks, 144 bridge resets and preservation of 103 training files verified. No training started.
+- [ ] Owner trains V4; evaluate learned hover and recovery separately from setup validation.
+- [ ] Evaluate longer episodes, larger offsets/tilts and controlled disturbances against the conventional baseline.
 - [ ] Connect a real policy to the browser and validate the control loop.
 - [ ] Add checkpoint comparison, one intervention, and a short failure explanation.
 - [ ] Validate the custom aircraft interface and document the actual physical milestone.
