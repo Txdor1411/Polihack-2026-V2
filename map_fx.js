@@ -929,7 +929,7 @@ function makeTrees(map, cfg, getRoute, ids, satPixels, dem) {
       }
       if (due()) await breathe();
     }
-    if (pts.length > T.max) { const keep = T.max / pts.length; pts = pts.filter(t => t.keep < keep); }   // rarim uniform, nu taiem o zona
+    if (pts.length > T.max) pts = pts.sort((a,b) => a.keep-b.keep).slice(0,T.max);
 
     // --- fiecare copac: marime, culoare, altitudinea solului de sub el si cat soare primeste
     const lat0 = cy / ky, X0 = mercX(cx / kx), Y0 = mercY(lat0), S0 = EARTH * Math.cos(lat0 * RAD), ex = cfg.dem.exaggeration || 1;

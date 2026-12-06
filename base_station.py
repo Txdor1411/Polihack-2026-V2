@@ -248,6 +248,7 @@ __HEAD_EXTRA__
 #startup{position:fixed;inset:0;z-index:100;display:grid;place-content:center;justify-items:center;
  background:radial-gradient(ellipse at center,#1c3441 0%,#101d27 46%,#0b141c 100%);
  color:#bcd3de;pointer-events:none;transition:opacity .16s ease-out}
+#startup:not(.done){pointer-events:auto}
 #startup.done{opacity:0}
 #startup img{width:clamp(210px,30vw,310px);height:auto;filter:grayscale(1) invert(1) blur(.4px) brightness(65) contrast(2.6);mix-blend-mode:screen}
 #startup small{font:500 13px/1.5 var(--font);letter-spacing:.04em}
@@ -550,7 +551,7 @@ body.embed #s-notes{margin-top:var(--emb-n,0px)}
 <button role="menuitemradio" aria-checked="false" data-base="teren" onclick="setBase('teren');baseMenu(false)" disabled>Terrain<svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg></button>
 <button role="menuitemradio" aria-checked="false" data-base="sat" onclick="setBase('sat');baseMenu(false)">Satellite<svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg></button>
 <button role="menuitemradio" aria-checked="false" data-base="osm" onclick="setBase('osm');baseMenu(false)">Map<svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg></button></div></div>
-<button class="ctl glass" id="bfit" aria-label="Show the whole route" title="Show the whole route" onclick="fitRoute()" disabled><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 9V5h4 M16 5h4v4 M20 15v4h-4 M8 19H4v-4"/></svg></button>
+<button class="ctl glass" id="bfit" aria-label="Show the whole route" title="Show the whole route" onclick="showRoute()" disabled><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 9V5h4 M16 5h4v4 M20 15v4h-4 M8 19H4v-4"/></svg></button>
 </div></div>
 __VIDEO__
 </div>
@@ -598,7 +599,7 @@ window.station={
  select(key,fly){setSelection(key,fly);},
  base(m){setBase(m);tellMap();},
  d3(on){set3d(!!on);tellMap();},
- fit(){fitRoute();},
+ fit(){showRoute();},
  north(){if(map)camTo({bearing:0},600);},
  // loc liber in jurul hartii (px), marginea de jos a camerei (cand aplicatia are un panou jos) si cat coboara notele
  insets(t,r,b,l,pad,notes,alertBottom,edge){const st=document.documentElement.style,stage=$('stage'),before=stage.getBoundingClientRect();
@@ -656,9 +657,25 @@ document.addEventListener('keydown',e=>{if(e.key==='Escape'&&!$('basemenu').hidd
 function note(title,text){$('n-map').hidden=!title;$('n-map-t').textContent=title||'';$('n-map-d').textContent=text||'';}
 function finishStartup(){
  const splash=$('startup');if(splash.classList.contains('done'))return;
+ if(map){map.off('render',checkStartup);map.off('sourcedata',startupTile);}
  clearTimeout(startupTimeout);splash.classList.add('done');splash.setAttribute('aria-hidden','true');
  setTimeout(()=>{splash.hidden=true;},reduce?0:170);tellMap();}
-const startupTimeout=setTimeout(()=>{if(!routeCoords.length)note('Loading the Map','Fleet and alerts are available.');finishStartup();},3500);
+let routeSettled=false,demRendered=false,startupFramed=false;
+function startupTile(e){if(e.sourceId==='dem'&&e.tile?.dem)demRendered=true;}
+function terrainVisible(){
+ if(!is3d||!demRendered||map.getPitch()<1)return false;
+ const ground=(base==='teren'||base==='sat')&&fx?.ground;
+ const source=ground?'fx-ground-'+base:base;
+ return map.getSource(source)&&map.isSourceLoaded(source)&&map.isSourceLoaded('dem')&&
+  (!ground||fx.stats.fromWorker+fx.stats.fromPage>0);}
+function checkStartup(){
+ if(!routeSettled||!terrainVisible()||map.isMoving())return;
+ if(!startupFramed&&routeCoords.length&&!userMoved){startupFramed=true;fitRoute(0);map.triggerRepaint();return;}
+ finishStartup();}
+const startupTimeout=setTimeout(()=>{
+ if(!map){demState='failed';note('Map is taking longer to load','Fleet and alerts are available.');}
+ else if(!terrainVisible())demFail();
+ finishStartup();},20000);
 function mapFail(text){map=null;$('mapctl').hidden=true;$('s-foot').hidden=true;$('map').style.background='#1b1c1f';note('Map Unavailable',text);finishStartup();}
 function initMap(){
  if(!window.maplibregl){mapFail("The map library didn't load. Alerts still work in the panel.");return;}
@@ -674,7 +691,7 @@ function initMap(){
   'fog-ground-blend':0.5,'horizon-fog-blend':0.75,'sky-horizon-blend':0.85,'atmosphere-blend':0.5}};
  if(CFG.vector.glyphs)style.glyphs=CFG.vector.glyphs;
  try{map=new maplibregl.Map({container:'map',center:CFG.center,zoom:12,maxPitch:80,attributionControl:false,style,
-   pixelRatio:Math.min(devicePixelRatio,1.25),canvasContextAttributes:{antialias:true}});
+   pixelRatio:Math.min(devicePixelRatio,1),canvasContextAttributes:{antialias:false}});
  }catch(e){mapFail("This browser can't draw the map (WebGL). Alerts still work in the panel.");return;}
  // Controalele MapLibre stau in zona libera dintre panouri, nu in colturile hartii (acolo ar ajunge sub panouri).
  note('Loading the Map','Drones and alerts already update in the panels.');
@@ -686,16 +703,20 @@ function initMap(){
  attribution.classList.add('maplibregl-compact');
  attribution.classList.remove('maplibregl-compact-show');
  attribution.open=false;
- const manualMove=()=>{userMoved=true;focusPending=false;camAnim++;clampGround(true);};
+ const manualMove=()=>{userMoved=true;stopFollowing();camAnim++;clampGround(true);};
  map.on('dragstart',manualMove);map.on('wheel',manualMove);
+ map.on('movestart',e=>{if(e.originalEvent)manualMove();});
+ map.on('move',e=>{if(e.followDrone!=null&&e.followDrone===followId)
+  markers['d'+followId]?.setLngLat(map.getCenter());});
  map.on('error',e=>{if(e&&e.sourceId&&String(e.sourceId).startsWith('dem'))probeDem();});
  // MapLibre ascunde numele si markerele aflate in spatele reliefului dupa o "harta de adancime" pe care o reface doar
  // cand se misca camera. Daca relieful se incarca dupa ce camera s-a oprit, ele raman ascunse: o cerem din nou la fiecare
  // tigla de relief sosita. (Camp intern al MapLibre 5.24; daca dispare intr-o versiune noua, linia nu mai face nimic.)
  map.on('data',e=>{if(e.sourceId==='dem'&&e.tile){const f=map.painter&&map.painter.terrainFacilitator;if(f&&'depthDirty' in f)f.depthDirty=true;}});
  map.on('moveend',e=>{if(!e.intermediateTween)scheduleLabels();});map.on('resize',syncPad);if(RNW)map.on('rotate',tellMapSoon);
- map.once('load',()=>{note();syncPad();setBase('osm');probeDem();
-  loadRoute().finally(()=>{map.once('render',finishStartup);map.triggerRepaint();});});
+ map.on('sourcedata',startupTile);map.on('render',checkStartup);
+ map.once('style.load',()=>{note();syncPad();setBase('osm');probeDem();
+  loadRoute().finally(()=>{routeSettled=true;map.triggerRepaint();});});
 }
 // Fundal: "teren" (sol desenat de shader din relief, cu copaci si cladiri 3D), "sat" (acelasi relief, culori din satelit),
 // "osm" (harta clasica; tot ea ramane cand relieful nu se incarca).
@@ -707,7 +728,7 @@ function setBase(m){if(!map)return;const g=!!(fx&&fx.ground);
  document.querySelectorAll('#basemenu [data-base]').forEach(b=>b.setAttribute('aria-checked',b.dataset.base===m));}
 // Relieful se activeaza doar dupa ce o tigla DEM de proba chiar se incarca; altfel ramanem pe 2D.
 let probing=false;
-function probeDem(){if(probing||demState==='failed'||!map)return;probing=true;
+function probeDem(){if(probing||demState!=='pending'||!map)return;probing=true;
  const z=10,c=CFG.center,n=2**z,x=Math.floor((c[0]+180)/360*n),r=c[1]*Math.PI/180,
   y=Math.floor((1-Math.asinh(Math.tan(r))/Math.PI)/2*n);
  const img=new Image();let done=false;
@@ -736,7 +757,7 @@ function demFail(){if(demState==='failed')return;demState='failed';camAnim++;cla
  has3d=false;is3d=false;$('b3d').disabled=true;$('b3d').setAttribute('aria-pressed','false');
  $('b3d').title='Relief unavailable';document.querySelector('[data-base=teren]').disabled=true;
  if(map)setBase(base==='sat'?'sat':'osm');
- note('Showing the Flat Map',"Relief didn't load. Drones and alerts still update.");}
+ note('Showing the Flat Map',"Relief didn't load. Drones and alerts still update.");finishStartup();}
 // ---------- camera ----------
 // Cu relief, camera priveste un punct de pe teren (centrul) de la o distanta data de zoom. Mutarile facute de pagina
 // spun explicit si altitudinea acelui punct: lasata sa o ghiceasca, harta o ia drept 0 pana se incarca relieful si
@@ -762,7 +783,7 @@ function set3d(on){if(!map||(on&&!has3d))return;
  camAnim++;clampGround(true);
  const c=map.getCenter();is3d=on;map.setTerrain(on?{source:'dem',exaggeration:CFG.dem.exaggeration}:null);
  $('b3d').setAttribute('aria-pressed',on);
- if(!userMoved&&routeCoords.length){fitRoute(600);return;}
+ if(!userMoved&&routeCoords.length){fitRoute($('startup').hidden?600:0);return;}
  if(!on){map.easeTo({center:c,pitch:0,bearing:0,duration:600});return;}
  const view=camAnim;
  whenElev([c.lng,c.lat],()=>{if(view===camAnim)camTo({center:[c.lng,c.lat],pitch:CFG.pitch,bearing:CFG.bearing},600);});}
@@ -799,13 +820,27 @@ function terrainFocusAngles(p,zoom){
  }
  return {bearing:bestBearing,pitch:Math.min(pitch,Math.max(0,85-bestAngle))};}
 
-let focusingDrone=false;
+let focusingDrone=false,followId=null,followFix=null;
+function stopFollowing(){
+ const d=lastState?.drones[followId],marker=markers['d'+followId];
+ if(marker&&d)marker.setLngLat([d.lon,d.lat]);
+ followId=null;followFix=null;focusPending=false;}
+function showRoute(){stopFollowing();map?.stop();fitRoute();}
+function followLatest(){
+ if(followId===null||focusingDrone||!lastState)return;
+ const d=lastState.drones[followId],marker=markers['d'+followId];
+ if(!d||!marker||lost(lastState,d))return;
+ if(d.lon===followFix.lon&&d.lat===followFix.lat){followFix=d;return;}
+ // Interpolate only between received positions. The next fix retargets from the current view.
+ const duration=reduce||document.hidden?0:Math.min(2500,Math.max(150,(d.seen-followFix.seen)*1000));
+ followFix=d;
+ map.easeTo({center:[d.lon,d.lat],duration,easing:t=>t},{followDrone:followId});}
 function focusDrone(p){
  userMoved=true;camAnim++;map.stop();clampGround(true);
  const zoom=Math.max(16,map.getZoom()),distance=map.getCenter().distanceTo(p);
  const duration=reduce||document.hidden?0:Math.min(1450,800+distance*.22);
  focusingDrone=true;
- map.once('moveend',()=>{focusingDrone=false;});
+ map.once('moveend',()=>{focusingDrone=false;requestAnimationFrame(followLatest);});
  map.easeTo({center:p,zoom,...terrainFocusAngles(p,zoom),duration,easing:t=>t*t*(3-2*t)});}
 let elevTries=0,refit=false;
 function fitRoute(ms){fitCoords(routeCoords,ms,true);}
@@ -892,7 +927,7 @@ function updateDroneMarker(key,d,active){
   el.addEventListener('click',ev=>{ev.stopPropagation();pick(key,false);});
   el.style.zIndex=2;
   m=markers[key]=new maplibregl.Marker({element:el,anchor:'center',opacityWhenCovered:'1'}).setLngLat([d.lon,d.lat]).addTo(map);changed=true;}
- else{const p=m.getLngLat();if(p.lng!==d.lon||p.lat!==d.lat){m.setLngLat([d.lon,d.lat]);changed=true;}}
+ else if(d.id!==followId||focusingDrone){const p=m.getLngLat();if(p.lng!==d.lon||p.lat!==d.lat){m.setLngLat([d.lon,d.lat]);changed=true;}}
  const el=m.getElement(),box=el.firstChild;
  if(el.lastSeen!==d.seen){el.lastSeen=d.seen;
   if(!reduce&&!document.hidden){const wave=box.firstChild;
@@ -918,7 +953,9 @@ function drawMarkers(s){if(!map||!routeCoords.length)return;const keep={},active
   if(updateDroneMarker('d'+d.id,d,d.id===activeId))changed=true;});
  Object.keys(markers).forEach(k=>{if(!keep[k]){markers[k].remove();delete markers[k];changed=true;}});
  const marker=markers['d'+activeId];
- if(focusPending&&marker){focusPending=false;focusDrone(marker.getLngLat());}
+ if(followId!==null&&!markers['d'+followId]){stopFollowing();map.stop();}
+ if(focusPending&&marker){focusPending=false;followId=activeId;followFix=s.drones[activeId];focusDrone(marker.getLngLat());}
+ else followLatest();
  if(changed&&!map.isMoving())scheduleLabels();}
 let labelsFrame=0;
 function scheduleLabels(){if(!labelsFrame)labelsFrame=requestAnimationFrame(()=>{labelsFrame=0;declutter();});}
@@ -1063,8 +1100,10 @@ function render(s){
 // Selectie: click pe marker evidentiaza cardul (si deschide panoul lui); click pe card evidentiaza markerul si (doar atunci) duce harta la el.
 function setSelection(key,fly){
  const previousDrone=lastState&&selectedDroneId(lastState);
- selected=key||null;focusPending=!!(selected&&fly);
- if(focusingDrone&&lastState){if(previousDrone===selectedDroneId(lastState))focusPending=false;else map.stop();}
+ selected=key||null;
+ const nextDrone=lastState&&selectedDroneId(lastState);
+ if(followId!==null&&followId!==nextDrone){stopFollowing();map.stop();}
+ focusPending=!!(selected&&fly&&!(previousDrone===nextDrone&&followId===nextDrone));
  if(lastState){render(lastState);drawMarkers(lastState);}}
 function pick(key,fromCard){const next=selected===key?null:key;
  if(next&&!fromCard&&!embed){const name=key[0]==='a'?'alerts':'fleet';document.body.classList.remove(name+'-off');setTab(name);}
